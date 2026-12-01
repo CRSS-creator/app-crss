@@ -271,7 +271,7 @@ function CrmContent() {
     const matchesSearch = !normalizedSearch || searchableText.includes(normalizedSearch);
     return matchesSearch && matchesStage && matchesStatus && matchesKadry;
   });
-  const currentMonthStats = buildCrmStats(leads, "month", currentMonthValue());
+  const summaryStats = buildCrmStats(leads, "all", statsMonth);
   const crmStats = buildCrmStats(leads, statsPeriod, statsMonth);
 
   return (
@@ -287,10 +287,10 @@ function CrmContent() {
       </section>
 
       <section style={summaryGridStyle}>
-        <SummaryCard label="Aktywne szanse" value={currentMonthStats.activeCount} />
-        <SummaryCard label="Szacowany MRR" value={`${currentMonthStats.activeMrr.toLocaleString("pl-PL")} zł`} />
-        <SummaryCard label="Wygrane" value={currentMonthStats.wonCount} />
-        <SummaryCard label="Przegrane" value={currentMonthStats.lostCount} />
+        <SummaryCard label="Aktywne szanse" value={summaryStats.activeCount} />
+        <SummaryCard label="Szacowany MRR" value={`${summaryStats.activeMrr.toLocaleString("pl-PL")} zł`} />
+        <SummaryCard label="Wygrane" value={summaryStats.wonCount} />
+        <SummaryCard label="Przegrane" value={summaryStats.lostCount} />
       </section>
 
       <section style={cardStyle}>

@@ -321,7 +321,9 @@ function SettlementsContent() {
           <p style={eyebrowStyle}>Operacyjne</p>
           <h1 style={titleStyle}>Rozliczenia miesięczne</h1>
         </div>
-        <AppMonthInput style={monthInputStyle} value={period} onChange={setPeriod} />
+        <div style={{ width: 220, maxWidth: "100%", flex: "0 0 auto", marginLeft: "auto" }}>
+          <AppMonthInput style={monthInputStyle} value={period} onChange={setPeriod} />
+        </div>
       </section>
 
       <section style={summaryGridStyle}>
@@ -809,11 +811,11 @@ function sortRecurringRealizations(a: RecurringTaskRealization, b: RecurringTask
 }
 function statusSelectStyle(status: SettlementStatus): CSSProperties { if (status === "czeka_na_dokumenty") return { background: "#ffd8d8", color: "#991b1b" }; if (status === "dokumenty_kompletne_biuro") return { background: "#ffe7b8", color: "#92400e" }; if (status === "w_trakcie_ksiegowania") return { background: "#ffe3c4", color: "#9a3412" }; if (status === "do_sprawdzenia") return { background: "#efd4f5", color: "#7e22ce" }; if (status === "sprawdzone_zatwierdzone") return { background: "#cbe7f5", color: "#075985" }; return { background: "#c9f2d2", color: "#166534" }; }
 
-const headerStyle: CSSProperties = { display: "flex", justifyContent: "space-between", gap: "24px", alignItems: "flex-start", marginBottom: "30px" };
+const headerStyle: CSSProperties = { display: "flex", width: "100%", flexWrap: "wrap", justifyContent: "space-between", gap: "24px", alignItems: "flex-start", marginBottom: "30px" };
 const eyebrowStyle: CSSProperties = { color: colors.red, fontWeight: 800, margin: "0 0 8px" };
-const titleStyle: CSSProperties = { fontSize: "42px", lineHeight: 1.05, margin: 0, color: colors.navy };
+const titleStyle: CSSProperties = { fontSize: "clamp(24px, 3vw, 42px)", whiteSpace: "nowrap", lineHeight: 1.05, margin: 0, color: colors.navy };
 const subtitleStyle: CSSProperties = { maxWidth: "760px", fontSize: "17px", lineHeight: 1.7, color: colors.muted, marginTop: "14px" };
-const monthInputStyle: CSSProperties = { width: "220px", maxWidth: "100%", flex: "0 0 220px", border: `1px solid ${colors.border}`, borderRadius: radius.button, background: colors.card, color: colors.navy, padding: "13px 16px", fontWeight: 800 };
+const monthInputStyle: CSSProperties = { width: "100%", boxSizing: "border-box", border: `1px solid ${colors.border}`, borderRadius: radius.button, background: colors.card, color: colors.navy, padding: "13px 16px", fontWeight: 800 };
 const summaryGridStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "18px", marginBottom: "24px" };
 const summaryCardStyle: CSSProperties = { background: colors.card, border: `1px solid ${colors.border}`, borderRadius: radius.card, padding: "22px", boxShadow: shadow.soft, display: "flex", flexDirection: "column", gap: "10px", color: colors.muted, fontWeight: 800 };
 const cardStyle: CSSProperties = { background: colors.card, border: `1px solid ${colors.border}`, borderRadius: radius.card, padding: "28px", boxShadow: shadow.soft };

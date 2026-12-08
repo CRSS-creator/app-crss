@@ -40,6 +40,7 @@ type ContentTopic = {
   title: string;
   status: TopicStatus;
   note: string;
+  deleted?: boolean;
 };
 
 type DraftTopic = {
@@ -60,6 +61,7 @@ type ContentTopicRow = {
   title: string;
   status: TopicStatus;
   note: string | null;
+  deleted: boolean;
   facebook_published: boolean | null;
   linkedin_published: boolean | null;
   blog_published: boolean | null;
@@ -252,6 +254,7 @@ function rowToTopic(row: ContentTopicRow): ContentTopic {
     title: row.title,
     status: row.status,
     note: row.note || "",
+    deleted: row.deleted,
   };
 }
 
@@ -266,6 +269,7 @@ async function persistTopic(topic: ContentTopic, socialPublished: boolean, blogP
       title: topic.title,
       status: topic.status,
       note: topic.note,
+      ...(topic.deleted ? { deleted: true } : {}),
       platform,
       [platform === "facebook" ? "facebook_published" : "linkedin_published"]: socialPublished,
       blog_published: blogPublished,
@@ -276,6 +280,7 @@ async function persistTopic(topic: ContentTopic, socialPublished: boolean, blogP
   if (result.error) {
     console.error("Błąd zapisu planu contentowego:", result.error);
   }
+  return result;
 }
 
 export default function CsoPage() {
@@ -311,6 +316,7 @@ function CsoContent({ platform }: { platform: ContentPlatform }) {
   const [noteTopicId, setNoteTopicId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isReady, setIsReady] = useState(false);
+  const [deletingTopicId, setDeletingTopicId] = useState<string | null>(null);
 
   useEffect(() => {
   async function loadContentPlan() {
@@ -331,7 +337,7 @@ function CsoContent({ platform }: { platform: ContentPlatform }) {
 
     const result = await supabase
       .from("cso_content_topics")
-      .select("id, category, title, status, note, facebook_published, linkedin_published, blog_published")
+      .select("id, category, title, status, note, deleted, facebook_published, linkedin_published, blog_published")
       .eq("platform", platform)
       .order("created_at", { ascending: true });
 
@@ -367,11 +373,33 @@ function CsoContent({ platform }: { platform: ContentPlatform }) {
       const matchesCategory = categoryFilter === "Wszystkie" || topic.category === categoryFilter;
       const matchesStatus = statusFilter === "Wszystkie" || topic.status === statusFilter;
       const matchesSearch = !query || [topic.category, topic.title, topic.note].join(" ").toLowerCase().includes(query);
-      return matchesCategory && matchesStatus && matchesSearch;
+      return !topic.deleted && matchesCategory && matchesStatus && matchesSearch;
     });
   }, [categoryFilter, searchQuery, statusFilter, topics]);
 
   const noteTopic = noteTopicId ? topics.find((topic) => topic.id === noteTopicId) : null;
+
+  async function removeTopic(topic: ContentTopic) {
+    if (!isReady || deletingTopicId) return;
+    if (!window.confirm(`Usunąć temat „${topic.title}” z planu contentowego?`)) return;
+    setDeletingTopicId(topic.id);
+    try {
+      const result = await persistTopic({ ...topic, deleted: true }, Boolean(facebookTopics[topic.id]), Boolean(blogTopics[topic.id]), platform);
+      if (result.error) {
+        alert("Nie udało się usunąć tematu. Spróbuj ponownie.");
+        return;
+      }
+      setTopics((current) => current.map((item) => item.id === topic.id ? { ...item, deleted: true } : item));
+      setNoteTopicId((current) => current === topic.id ? null : current);
+    } catch (error) {
+      console.error("Błąd usuwania tematu:", error);
+      alert("Nie udało się usunąć tematu. Spróbuj ponownie.");
+    } finally {
+      setDeletingTopicId(null);
+    }
+  }
+
+  const visibleTopics = topics.filter((topic) => !topic.deleted);
 
   function updateTopic(id: string, patch: Partial<ContentTopic>) {
     const currentTopic = topics.find((topic) => topic.id === id);
@@ -420,8 +448,8 @@ function CsoContent({ platform }: { platform: ContentPlatform }) {
           <h1 style={titleStyle}>CSO</h1>
         </div>
         <div style={headerStatsStyle}>
-          <Summary label="Tematy" value={topics.length} />
-          <Summary label="Opublikowane" value={topics.filter((topic) => topic.status === "opublikowane").length} />
+          <Summary label="Tematy" value={visibleTopics.length} />
+          <Summary label="Opublikowane" value={visibleTopics.filter((topic) => topic.status === "opublikowane").length} />
         </div>
       </section>
 
@@ -476,7 +504,7 @@ function CsoContent({ platform }: { platform: ContentPlatform }) {
                   <Td>
                     <AppSelect style={{ ...smallSelectStyle, ...statusStyle(topic.status) }} value={topic.status} options={statusOptions} onChange={(value) => updateTopic(topic.id, { status: value as TopicStatus })} />
                   </Td>
-                  <Td><button style={secondaryButtonStyle} onClick={() => setNoteTopicId(topic.id)}>Notatka</button></Td>
+                  <Td><div style={{ display: "flex", gap: "8px", alignItems: "center" }}><button style={secondaryButtonStyle} onClick={() => setNoteTopicId(topic.id)}>Notatka</button>{platform === "facebook" && <button type="button" disabled={!isReady || deletingTopicId !== null} style={{ ...secondaryButtonStyle, color: colors.red, borderColor: colors.red, opacity: !isReady || deletingTopicId !== null ? 0.5 : 1 }} onClick={() => void removeTopic(topic)}>{deletingTopicId === topic.id ? "Usuwanie..." : "Usuń"}</button>}</div></Td>
                 </tr>
               ))}
             </tbody>

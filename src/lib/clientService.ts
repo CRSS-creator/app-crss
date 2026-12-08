@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabaseClient";
+import { CURRENT_CLIENT_FILTER } from "@/lib/currentClients";
 
 const CLIENT_SELECT = `
       id,
@@ -177,12 +178,14 @@ export async function fetchClients(caregiversRequest?: Promise<ClientCaregiversR
   let result: Awaited<ReturnType<typeof supabase.from>> | any = await supabase
     .from("klienci")
     .select(CLIENT_SELECT)
+    .or(CURRENT_CLIENT_FILTER)
     .order("nazwa", { ascending: true });
 
   if (isMissingBusinessAddressColumn(result.error)) {
     result = await supabase
       .from("klienci")
       .select(CLIENT_SELECT_WITHOUT_ADDRESS)
+      .or(CURRENT_CLIENT_FILTER)
       .order("nazwa", { ascending: true });
   }
 

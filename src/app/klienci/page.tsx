@@ -16,6 +16,7 @@ import {
   fetchClients,
   updateClient,
 } from "@/lib/clientService";
+import { isCurrentClient } from "@/lib/currentClients";
 import { LEGAL_FORM_OPTIONS as CLIENT_LEGAL_FORM_OPTIONS, normalizeLegalForm, ZUS_SCHEME_OPTIONS, normalizeZusScheme } from "@/lib/clientDictionaries";
 import { normalizeContactList } from "@/lib/contactFields";
 import {
@@ -192,7 +193,7 @@ const VAT_SETTLEMENT_PERIOD_OPTIONS = [
 ];
 
 const EMPTY_FILTER = "Wszystkie";
-const STATUS_FILTER_OPTIONS = [{ value: EMPTY_FILTER, label: "Status" }, ...CLIENT_STATUS_OPTIONS];
+const STATUS_FILTER_OPTIONS = [{ value: EMPTY_FILTER, label: "Status" }, ...CLIENT_STATUS_OPTIONS.filter((option) => isCurrentClient({ status_klienta: option.value }))];
 const LEGAL_FORM_FILTER_OPTIONS = [
   { value: EMPTY_FILTER, label: "Forma prawna" },
   ...LEGAL_FORM_OPTIONS.filter((option) => option.value),
@@ -366,14 +367,14 @@ const filteredClients = [...clients].filter((client) => {
     setClients((current) =>
       current.map((client) =>
         client.id === updatedClient.id ? updatedClient : client
-      )
+      ).filter(isCurrentClient)
     );
 
     setSelectedClient(updatedClient);
   }
   
   function handleClientCreated(newClient: Client) {
-    setClients((current) => [...current, newClient]);
+    setClients((current) => [...current, newClient].filter(isCurrentClient));
     setCreatingClient(false);
   }
 

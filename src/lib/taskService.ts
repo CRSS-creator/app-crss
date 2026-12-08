@@ -1,3 +1,4 @@
+import { CURRENT_CLIENT_FILTER } from "@/lib/currentClients";
 import { supabase } from "@/lib/supabaseClient";
 import { correctionAsTimeEntry, saveTaskTotalTime } from "@/lib/taskTimeCorrections";
 
@@ -105,6 +106,7 @@ export async function fetchTaskClients() {
   return supabase
     .from("klienci")
     .select("id, nazwa, nip, status_klienta")
+    .or(CURRENT_CLIENT_FILTER)
     .order("nazwa", { ascending: true });
 }
 

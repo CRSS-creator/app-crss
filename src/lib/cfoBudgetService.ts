@@ -1,3 +1,4 @@
+import { CURRENT_CLIENT_FILTER } from "@/lib/currentClients";
 import { supabase } from "@/lib/supabaseClient";
 import type { CfoCostCategory, CfoRevenueCategory } from "@/lib/cfoService";
 
@@ -77,7 +78,7 @@ export async function fetchCfoBudgetClientRevenues() {
   return supabase
     .from("klienci")
     .select("id,nazwa,nip,status_klienta,aktywny,abonament,model_fakturowania,pierwszy_okres_rozliczeniowy,ostatni_okres_rozliczeniowy")
-    .or("aktywny.eq.true,status_klienta.ilike.onboarding")
+    .or(CURRENT_CLIENT_FILTER)
     .gt("abonament", 0)
     .order("nazwa", { ascending: true });
 }

@@ -8,6 +8,7 @@ import CsoGoogleReviews from "@/components/CsoGoogleReviews";
 import { colors, radius, shadow } from "@/app/design";
 import { supabase } from "@/lib/supabaseClient";
 import linkedinTopics from "@/lib/csoLinkedinTopics.json";
+import { Trash2 } from "lucide-react";
 
 const categories = [
   "Ceny i koszty",
@@ -504,7 +505,7 @@ function CsoContent({ platform }: { platform: ContentPlatform }) {
                   <Td>
                     <AppSelect style={{ ...smallSelectStyle, ...statusStyle(topic.status) }} value={topic.status} options={statusOptions} onChange={(value) => updateTopic(topic.id, { status: value as TopicStatus })} />
                   </Td>
-                  <Td><div style={{ display: "flex", gap: "8px", alignItems: "center" }}><button style={secondaryButtonStyle} onClick={() => setNoteTopicId(topic.id)}>Notatka</button>{platform === "facebook" && <button type="button" disabled={!isReady || deletingTopicId !== null} style={{ ...secondaryButtonStyle, color: colors.red, borderColor: colors.red, opacity: !isReady || deletingTopicId !== null ? 0.5 : 1 }} onClick={() => void removeTopic(topic)}>{deletingTopicId === topic.id ? "Usuwanie..." : "Usuń"}</button>}</div></Td>
+                  <Td><div style={{ display: "flex", gap: "8px", alignItems: "center" }}><button style={secondaryButtonStyle} onClick={() => setNoteTopicId(topic.id)}>Notatka</button>{platform === "facebook" && <button type="button" aria-label={`Usuń temat: ${topic.title}`} title={deletingTopicId === topic.id ? "Usuwanie..." : "Usuń temat"} aria-busy={deletingTopicId === topic.id} disabled={!isReady || deletingTopicId !== null} style={{ ...secondaryButtonStyle, width: "34px", height: "34px", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, opacity: !isReady || deletingTopicId !== null ? 0.5 : 1 }} onClick={() => void removeTopic(topic)}><Trash2 size={16} aria-hidden="true" /></button>}</div></Td>
                 </tr>
               ))}
             </tbody>

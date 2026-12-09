@@ -175,18 +175,26 @@ export async function fetchClientCaregivers(): Promise<ClientCaregiversResult> {
 }
 
 export async function fetchClients(caregiversRequest?: Promise<ClientCaregiversResult>) {
-  let result: Awaited<ReturnType<typeof supabase.from>> | any = await supabase
-    .from("klienci")
-    .select(CLIENT_SELECT)
-    .or(CURRENT_CLIENT_FILTER)
-    .order("nazwa", { ascending: true });
+  return fetchClientList(caregiversRequest);
+}
+
+// Historical records still need client identity after service has ended.
+export async function fetchClientsForRecords(clientIds: string[]) {
+  if (!clientIds.length) return { data: [], error: null };
+  return fetchClientList(undefined, [...new Set(clientIds)]);
+}
+
+async function fetchClientList(caregiversRequest?: Promise<ClientCaregiversResult>, clientIds?: string[]) {
+  const query = supabase.from("klienci").select(CLIENT_SELECT);
+  let result: Awaited<ReturnType<typeof supabase.from>> | any = await (clientIds
+    ? query.in("id", clientIds)
+    : query.or(CURRENT_CLIENT_FILTER)).order("nazwa", { ascending: true });
 
   if (isMissingBusinessAddressColumn(result.error)) {
-    result = await supabase
-      .from("klienci")
-      .select(CLIENT_SELECT_WITHOUT_ADDRESS)
-      .or(CURRENT_CLIENT_FILTER)
-      .order("nazwa", { ascending: true });
+    const fallback = supabase.from("klienci").select(CLIENT_SELECT_WITHOUT_ADDRESS);
+    result = await (clientIds
+      ? fallback.in("id", clientIds)
+      : fallback.or(CURRENT_CLIENT_FILTER)).order("nazwa", { ascending: true });
   }
 
   if (result.error) return result;

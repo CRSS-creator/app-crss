@@ -11,7 +11,7 @@ import ContributionHolidaysPanel from "@/components/ContributionHolidaysPanel";
 import AppLayout from "@/components/AppLayout";
 import AppSelect from "@/components/AppSelect";
 import { colors, radius, shadow } from "@/app/design";
-import { fetchClients, updateClient } from "@/lib/clientService";
+import { fetchClients, fetchClientsForRecords, updateClient } from "@/lib/clientService";
 import {
   archivePayrollContract,
   autoArchiveEndedPayrollContracts,
@@ -148,6 +148,7 @@ function PayrollContent() {
   const [a1Tab, setA1Tab] = useState<"active" | "archive">("active");
   const [clients, setClients] = useState<PayrollClient[]>([]);
   const [contracts, setContracts] = useState<PayrollContract[]>([]);
+  const [a1RecordClients, setA1RecordClients] = useState<PayrollClient[]>([]);
   const [a1Records, setA1Records] = useState<PayrollA1Record[]>([]);
   const [a1MonthlyRevenues, setA1MonthlyRevenues] = useState<PayrollA1MonthlyRevenue[]>([]);
   const [zusPreferenceNotificationHistory, setZusPreferenceNotificationHistory] = useState<ZusPreferenceNotificationHistory[]>([]);
@@ -197,7 +198,12 @@ function PayrollContent() {
         console.error("Błąd pobierania A1:", a1Result.error);
         setA1Records([]);
       } else {
-        setA1Records((a1Result.data || []) as PayrollA1Record[]);
+        const records = (a1Result.data || []) as PayrollA1Record[];
+        setA1Records(records);
+        const archivedClientIds = records.filter((record) => record.rozliczona_at).map((record) => record.klient_id);
+        const historyClientsResult = await fetchClientsForRecords(archivedClientIds);
+        if (historyClientsResult.error) console.error("Błąd pobierania danych klientów archiwalnych A1:", historyClientsResult.error);
+        setA1RecordClients((historyClientsResult.data || []) as unknown as PayrollClient[]);
       }
 
       if (a1MonthlyResult.error) {
@@ -229,7 +235,7 @@ function PayrollContent() {
     () => filterClients(payrollClients, searchTerm),
     [payrollClients, searchTerm]
   );
-  const a1Rows = useMemo(() => buildA1Rows(a1Records, clients, a1MonthlyRevenues), [a1Records, clients, a1MonthlyRevenues]);
+  const a1Rows = useMemo(() => buildA1Rows(a1Records, clients, a1MonthlyRevenues, a1RecordClients), [a1Records, clients, a1MonthlyRevenues, a1RecordClients]);
   const filteredA1Rows = useMemo(() => filterA1Rows(a1Rows, searchTerm), [a1Rows, searchTerm]);
   const availableA1Clients = useMemo(
     () => clients.filter((client) => !a1Records.some((record) => record.klient_id === client.id && !record.rozliczona_at)),
@@ -1953,12 +1959,14 @@ function filterClients(clients: PayrollClient[], searchTerm: string) {
   ].some((value) => String(value || "").toLowerCase().includes(normalized)));
 }
 
-function buildA1Rows(records: PayrollA1Record[], clients: PayrollClient[], monthly: PayrollA1MonthlyRevenue[]): A1Row[] {
-  return records.map((record) => ({
-    record,
-    client: clients.find((client) => client.id === record.klient_id) || null,
-    monthly: monthly.filter((item) => item.a1_id === record.id),
-  }));
+function buildA1Rows(records: PayrollA1Record[], clients: PayrollClient[], monthly: PayrollA1MonthlyRevenue[], archivedClients: PayrollClient[] = []): A1Row[] {
+  return records.flatMap((record) => {
+    const currentClient = clients.find((client) => client.id === record.klient_id);
+    // Current lists contain serviced clients only; archived records retain their identity.
+    if (!record.rozliczona_at && !currentClient) return [];
+    const client = currentClient || archivedClients.find((item) => item.id === record.klient_id) || null;
+    return [{ record, client, monthly: monthly.filter((item) => item.a1_id === record.id) }];
+  });
 }
 
 function filterA1Rows(rows: A1Row[], searchTerm: string) {

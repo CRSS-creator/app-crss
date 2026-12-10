@@ -13,6 +13,7 @@ async function setup(model = 'z_dolu', enabled = true) {
   await db.exec(read('20261105100000_client_subscription_tiers.sql'));
   await db.exec(read('20261209110226_five_document_subscription_buffer.sql'));
   await db.exec(read('20261209110327_subscription_tiers_bigint_document_counts.sql'));
+  await db.exec(read('20261210085403_preserve_billed_periods_on_subscription_tier_change.sql'));
   const client = (await db.query(`insert into klienci(model_fakturowania, abonament, limit_dokumentow, koszt_dodatkowego_dokumentu, kilka_abonamentow, abonamenty_progi, abonamenty_od)
     values ($1,300,10,15,$2,$3::jsonb,$4) returning id`, [model,enabled, enabled ? '[{"abonament":300,"limit_dokumentow":10},{"abonament":500,"limit_dokumentow":30}]' : '[]', enabled ? '2026-11-01' : null])).rows[0].id;
   async function settlement(period, docs) {
@@ -53,5 +54,32 @@ test('advance billing carries only tier differences, once, and issued invoices r
   const december=await settlement('2026-12-01',5);
   const next=await invoice(december);assert.equal(await amount(next),515);
   await invoice(december);assert.equal(await amount(next),515);
+ }finally{await db.close();}
+});
+
+
+
+test('issued periods before tier activation do not acquire new document charges',async()=>{
+ const {db,client,settlement,invoice,amount}=await setup();
+ try{
+  const sid=await settlement('2026-10-01',10),id=await invoice(sid);
+  await db.query("update faktury set status='wystawiona',wfirma_id='issued' where id=$1",[id]);
+  const before=await amount(id);
+  await db.query("update rozliczenia_miesieczne set liczba_dokumentow=54 where id=$1",[sid]);
+  await db.query("select sync_document_overage_fee($1)",[sid]);
+  assert.equal(await amount(id),before);
+  assert.equal((await db.query("select count(*)::int n from rozliczenia_oplaty_dodatkowe where rozliczenie_id=$1 and billing_origin='documents' and billing_hold_reason is null",[sid])).rows[0].n,0);
+ }finally{await db.close();}
+});
+test('document counts are included once, including manually edited descriptions',async()=>{
+ const {db,settlement,invoice}=await setup();
+ try{
+  const sid=await settlement('2026-11-01',14),id=await invoice(sid);
+  await db.query("update faktury set opis_reczny=true,opis='Custom text' where id=$1",[id]);
+  await invoice(sid);await invoice(sid);
+  const description=(await db.query("select opis from faktury where id=$1",[id])).rows[0].opis;
+  assert.ok(description.includes("Liczba dostarczonych dokumentów za okres 11/2026: 14."));
+  assert.ok(description.includes('Custom text'));
+  assert.equal(description.split('Liczba dostarczonych dokumentów').length-1,1);
  }finally{await db.close();}
 });

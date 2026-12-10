@@ -11,8 +11,11 @@ function moduleFrom(file, dependencies = {}, extra = '') {
   return exports;
 }
 const cash = moduleFrom('src/lib/cfoCashflow.ts');
+const paymentPlan = moduleFrom('src/lib/budgetPaymentPlan.ts', { './cfoCashflow': cash });
+const automaticForecast = moduleFrom('src/lib/budgetAutomaticForecast.ts', { './cfoCashflow': cash, './budgetPaymentPlan': paymentPlan });
+const manualCashflow = moduleFrom('src/lib/cfoManualCashflow.ts');
 const annual = moduleFrom('src/lib/cfoAnnualCosts.ts', { './cfoCashflow': cash });
-const budget = moduleFrom('src/app/budzet/page.tsx', { '@/lib/cfoCashflow': cash, '@/lib/cfoAnnualCosts': annual, '@/lib/cfoManualRevenue': moduleFrom('src/lib/cfoManualRevenue.ts'), '@/app/design': { colors: new Proxy({}, { get: () => '#000' }), radius: {}, shadow: {} } },
+const budget = moduleFrom('src/app/budzet/page.tsx', { '@/lib/cfoCashflow': cash, '@/lib/cfoAnnualCosts': annual, '@/lib/budgetPaymentPlan': paymentPlan, '@/lib/budgetAutomaticForecast': automaticForecast, '@/lib/cfoManualCashflow': manualCashflow, '@/lib/cfoManualRevenue': moduleFrom('src/lib/cfoManualRevenue.ts'), '@/app/design': { colors: new Proxy({}, { get: () => '#000' }), radius: {}, shadow: {} } },
   '\nexport { buildBudgetMonths, buildInvoicePaymentProfile, buildCostPaymentProfile, plannedInvoiceCustomerCashFlowForMonth, plannedCostCashFlowForMonth };');
 const invoice = { id: 'invoice', typ: 'sprzedaz', status: 'oplacona', kategoria: 'standardowa', klient_id: 'client', kontrahent_nazwa: 'Client', data_wystawienia: '2026-09-01', termin_platnosci: '2026-09-08', data_zaplaty: '2026-09-20', kwota_brutto: 123, okres: '2026-09-01', waluta: 'PLN' };
 const cost = { id: 'cost', kontrahent: 'Vendor', data_dokumentu: '2026-09-01', okres_start: '2026-09-01', okres_end: '2026-09-30', kwota_netto_cfo: 100, kwota_brutto: 123, kategoria: 'systemy_technologia', data_zaplaty: '2026-09-22', ignoruj: false };
@@ -106,10 +109,11 @@ test('budget timing profiles use confirmed actual dates for both sales and costs
   assert.equal(sales.averageDaysByCounterparty.get('client'), 19);
   assert.equal(purchases.averageDaysByCounterparty.get('vendor'), 21);
 });
-test('overdue receivables stay in the first forecast month and paid invoices are not forecast again', () => {
+test('overdue receivables are not silently reforecast; future due dates and paid status remain distinct', () => {
   const profile = { globalAverageDays: 14, averageDaysByCounterparty: new Map([['client', 19]]), asOf: '2026-11-01' };
   const unpaid = { id: 'u', payerKey: 'client', servicePeriod: '2026-09', issueDate: '2026-09-01', dueDate: '2026-09-08', gross: 123, paidAmount: 0, paymentDate: null };
-  assert.equal(budget.plannedInvoiceCustomerCashFlowForMonth('2026-11', [unpaid], profile).amount, 123);
+  assert.equal(budget.plannedInvoiceCustomerCashFlowForMonth('2026-11', [unpaid], profile).amount, 0);
+  assert.equal(budget.plannedInvoiceCustomerCashFlowForMonth('2026-11', [{ ...unpaid, dueDate: '2026-11-20' }], profile).amount, 123);
   assert.equal(budget.plannedInvoiceCustomerCashFlowForMonth('2026-12', [unpaid], profile).amount, 0);
   assert.equal(budget.plannedInvoiceCustomerCashFlowForMonth('2026-11', [{ ...unpaid, paidAmount: 123, paymentDate: '2026-09-20' }], profile).amount, 0);
 });
@@ -136,7 +140,7 @@ test('cashflow reads every page without bank imports and excludes drafts, cancel
     cfo_koszty: Array.from({ length: 601 }, (_, id) => ({ ...cost, id: String(id) })),
     cfo_zobowiazania: [obligation],
     cfo_harmonogramy_roczne: [],
-    cfo_przychody_reczne: [],
+    cfo_przychody_reczne: [], cfo_koszty_pracownikow: [], cfo_przeplywy_reczne: [],
   };
   const supabase = { from(table) {
     assert.ok(datasets[table], 'must not query bank tables');
@@ -144,7 +148,7 @@ test('cashflow reads every page without bank imports and excludes drafts, cancel
       calls.push([table, from]); return { data: datasets[table].slice(from, to + 1), error: null };
     } }; return query;
   } };
-  const service = moduleFrom('src/lib/cfoCashflowService.ts', { './supabaseClient': { supabase } });
+  const service = moduleFrom('src/lib/cfoCashflowService.ts', { './supabaseClient': { supabase }, './cfoCashflow': cash });
   const result = await service.fetchCashflowSnapshot();
   assert.equal(result.error, null); assert.equal(result.data.invoices.length, 1100); assert.equal(result.data.costs.length, 601);
   assert.ok(calls.some(([table, offset]) => table === 'faktury' && offset === 1000));
@@ -198,14 +202,15 @@ test('disabling an annual schedule stops forecasts, while older linked documents
 });
 test('budget adds annual renewals to ordinary costs without treating the yearly invoice as a monthly payment',()=>{
  const source={...cost,id:'old',harmonogram_id:'annual',data_dokumentu:'2026-01-15',data_zaplaty:'2026-01-25',okres_start:'2026-01-01',okres_end:'2026-12-31',kwota_netto_cfo:12000,kwota_brutto:14760,ujecie_zarzadcze:'rozliczenie_w_czasie'};
- const ordinary=['2026-08','2026-09'].map((period,index)=>({...cost,id:'ordinary'+index,kontrahent:'Other',data_dokumentu:period+'-01',data_zaplaty:period+'-10',okres_start:period+'-01',okres_end:period+'-28',kwota_netto_cfo:200,kwota_brutto:246}));
+ const ordinary=['2026-08','2026-09'].map((period,index)=>({...cost,id:'ordinary'+index,kontrahent:'Other',podkategoria:'Ordinary expense',data_dokumentu:period+'-01',data_zaplaty:period+'-10',okres_start:period+'-01',okres_end:period+'-28',kwota_netto_cfo:200,kwota_brutto:246}));
  let rows=[source,...ordinary];let snapshot={invoices:[],costs:rows,obligations:[],annualSchedules:[annualSchedule]};
- let result=budget.buildBudgetMonths('2026-10',15,[],rows,[],[],[],[],[],0,snapshot);
+ const ordinaryPlan=[{id:'ordinary-plan',nazwa:'Other',rodzaj:'monthly',kategoria:'systemy_technologia',podkategoria:'Ordinary expense',kwota_brutto:246,kwota_netto:200,pierwszy_miesiac:'2026-10-01',ostatni_miesiac:null,liczba_rat:null,koszt_id:null,aktywny:true}];
+ let result=budget.buildBudgetMonths('2026-10',15,[],rows,[],[],[],[],[],0,snapshot,ordinaryPlan);
  assert.equal(result[3].plannedCosts,1200);assert.equal(result[3].plannedCashFlow,-15006);
  assert.equal(result[4].plannedCosts,1200);assert.equal(result[4].plannedCashFlow,-246);
  const renewal={...source,id:'renewal',data_dokumentu:'2027-01-15',data_zaplaty:null,termin_platnosci:'2027-01-25',okres_start:'2027-01-01',okres_end:'2027-12-31',kwota_netto_cfo:15000,kwota_brutto:18450};
  rows=[...rows,renewal];snapshot={...snapshot,costs:rows};
- result=budget.buildBudgetMonths('2026-10',15,[],rows,[],[],[],[],[],0,snapshot);
+ result=budget.buildBudgetMonths('2026-10',15,[],rows,[],[],[],[],[],0,snapshot,ordinaryPlan);
  assert.equal(result[3].plannedCosts,1450);assert.equal(result[3].plannedCashFlow,-18696);
  assert.equal(result[4].plannedCosts,1450);assert.equal(result[4].plannedCashFlow,-246);
 });
@@ -229,7 +234,8 @@ test('budget expense rows show annual gross cash only in the renewal payment mon
 test('expense cash groups reconcile with total cash forecast including payroll, taxes and cash-only adjustments', () => {
  const overrides=[{id:'adjustment',typ:'koszt',kategoria:'systemy_technologia',podkategoria:'Other',okres:'2026-11-01',kwota_plan:0,kwota_cashflow:50,powtarzanie:'jednorazowo',aktywne:true}];
  const snapshot={invoices:[],costs:[cost],obligations:[obligation,{...obligation,id:'vat',typ:'vat',kwota:300}],annualSchedules:[]};
- const rows=budget.buildBudgetMonths('2026-11',3,[],[cost],[],[],overrides,[],[],0,snapshot);
+ const paymentPlan=[{id:'cash-adjustment',nazwa:'Other',rodzaj:'once',kategoria:'systemy_technologia',podkategoria:'Other',kwota_brutto:50,kwota_netto:null,pierwszy_miesiac:'2026-11-01',ostatni_miesiac:null,liczba_rat:null,koszt_id:null,aktywny:true}];
+ const rows=budget.buildBudgetMonths('2026-11',3,[],[cost],[],[],overrides,[],[],0,snapshot,paymentPlan);
  for(const month of rows){
    const total=month.costSubcategories.reduce((n,g)=>n+g.planned,0);
    assert.ok(Math.abs(total+month.plannedCashFlow)<0.001);

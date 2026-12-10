@@ -1,0 +1,284 @@
+{
+  "description": "Inventory of automated regression suites and remaining browser/staging checks. Mapping is not proof of complete coverage.",
+  "modules": [
+    {
+      "name": "Logowanie i sesja",
+      "routes": [
+        "login",
+        "zmiana-hasla",
+        "/"
+      ],
+      "tests": [
+        "tests/login-regression.test.cjs",
+        "tests/authorization-regression.test.cjs",
+        "tests/access-guard-ui.test.cjs"
+      ],
+      "manual": [
+        "Logowanie, reset hasła i wymuszona zmiana hasła w przeglądarce; wygaśnięcie sesji."
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "routes": [
+        "dashboard"
+      ],
+      "tests": [
+        "tests/access-navigation.test.cjs",
+        "tests/authorization-regression.test.cjs"
+      ],
+      "manual": [
+        "Zgodność liczników pulpitu z modułami źródłowymi dla każdej roli."
+      ]
+    },
+    {
+      "name": "Klienci",
+      "routes": [
+        "klienci",
+        "klienci/adresy"
+      ],
+      "tests": [
+        "tests/current-client-lists.test.cjs",
+        "tests/client-loading.test.cjs",
+        "tests/contract-client-sync.test.cjs"
+      ],
+      "manual": [
+        "Utworzenie i edycja klienta; zmiana opiekuna i statusu; odświeżenie listy."
+      ]
+    },
+    {
+      "name": "Zadania i czas",
+      "routes": [
+        "zadania"
+      ],
+      "tests": [
+        "tests/task-time-entry-edit.test.cjs",
+        "tests/annual-task-cost-period.test.cjs"
+      ],
+      "manual": [
+        "Start i stop licznika, edycja pojedynczego wpisu, roczne i wewnętrzne zadanie."
+      ]
+    },
+    {
+      "name": "Rozliczenia",
+      "routes": [
+        "rozliczenia"
+      ],
+      "tests": [
+        "tests/settlement-period-range.test.cjs",
+        "tests/document-buffer-billing.test.cjs",
+        "tests/billing-integrity.test.cjs",
+        "tests/subscription-tiers-billing.test.cjs"
+      ],
+      "manual": [
+        "Zmiana liczby dokumentów, wybór miesiąca, ponowne otwarcie szczegółów i szkicu."
+      ]
+    },
+    {
+      "name": "Faktury i wFirma",
+      "routes": [
+        "faktury"
+      ],
+      "tests": [
+        "tests/invoice-list-performance.test.cjs",
+        "tests/invoice-bank-account.test.cjs",
+        "tests/invoice-notification-recipients.test.cjs",
+        "tests/wfirma-sync-edits.test.cjs",
+        "tests/wfirma-invoice-read.test.cjs",
+        "tests/invoice-overdue-regression.test.cjs"
+      ],
+      "manual": [
+        "Testowa firma wFirmy: wysłanie szkicu, przypisanie numeru, PDF, płatność, korekta i nadpłata. Nigdy automatycznie w produkcji."
+      ]
+    },
+    {
+      "name": "Kadry, A1, ZUS, wakacje",
+      "routes": [
+        "kadry"
+      ],
+      "tests": [
+        "tests/a1-client-visibility.test.cjs",
+        "tests/a1-history.test.cjs",
+        "tests/contribution-holidays.test.cjs",
+        "tests/student-birthday.test.cjs"
+      ],
+      "manual": [
+        "Dane klienta i opiekuna na A1; archiwizacja; stawki ZUS i powiadomienia na środowisku testowym."
+      ]
+    },
+    {
+      "name": "Limity",
+      "routes": [
+        "limity"
+      ],
+      "tests": [
+        "tests/limits-manual-add.test.cjs"
+      ],
+      "manual": [
+        "Dodanie i zapis miesięcznej wartości każdego rodzaju limitu."
+      ]
+    },
+    {
+      "name": "Onboarding i karta klienta",
+      "routes": [
+        "onboarding",
+        "karta-klienta/[token]"
+      ],
+      "tests": [
+        "tests/onboarding-aml-completion.test.cjs",
+        "tests/contract-client-sync.test.cjs"
+      ],
+      "manual": [
+        "Przejście checklisty, wygasły link i zapis publicznego formularza."
+      ]
+    },
+    {
+      "name": "Zamykanie roku",
+      "routes": [
+        "zamykanie-roku"
+      ],
+      "tests": [
+        "tests/year-closing.test.cjs"
+      ],
+      "manual": [
+        "Checklisty per rok, przypisany opiekun i ograniczenia widoczności."
+      ]
+    },
+    {
+      "name": "CRM",
+      "routes": [
+        "crm"
+      ],
+      "tests": [
+        "tests/crm-regression.test.cjs"
+      ],
+      "manual": [
+        "Dodanie szansy, przeciąganie etapów, edycja MRR, notatki, zadania i załączniki."
+      ]
+    },
+    {
+      "name": "Umowy",
+      "routes": [
+        "crm/umowy"
+      ],
+      "tests": [
+        "tests/contract-client-sync.test.cjs",
+        "tests/subscription-tiers.test.cjs"
+      ],
+      "manual": [
+        "Generowanie PDF, podpisanie, uruchomienie onboardingu i synchronizacja warunków."
+      ]
+    },
+    {
+      "name": "CSO i content",
+      "routes": [
+        "cso"
+      ],
+      "tests": [
+        "tests/cso-platforms.test.cjs",
+        "tests/cso-content-regression.test.cjs"
+      ],
+      "manual": [
+        "Usunięcie tematu i odświeżenie; zmiana platformy; opinie Google tylko owner."
+      ]
+    },
+    {
+      "name": "CFO",
+      "routes": [
+        "cfo"
+      ],
+      "tests": [
+        "tests/cfo-analysis-fetch.test.cjs",
+        "tests/cfo-analytics.test.cjs",
+        "tests/cfo-year-summary.test.cjs",
+        "tests/cfo-payment-dates.test.cjs"
+      ],
+      "manual": [
+        "Zgodność widoku miesięcznego i rocznego, kosztów kadrowych i czasu pracy."
+      ]
+    },
+    {
+      "name": "Budżet",
+      "routes": [
+        "budzet"
+      ],
+      "tests": [
+        "tests/budget-payment-plans.test.cjs",
+        "tests/cfo-payment-dates.test.cjs"
+      ],
+      "manual": [
+        "Zmiana planu, raty, cele i kwoty zerowe; brak ujemnych kwot i duplikacji kosztów."
+      ]
+    },
+    {
+      "name": "AML",
+      "routes": [
+        "aml",
+        "aml/formularz-wstepny/[token]",
+        "aml/ocena-ryzyka/[token]",
+        "aml/oswiadczenie-weryfikacji/[token]"
+      ],
+      "tests": [
+        "tests/aml-identification-owners.test.cjs",
+        "tests/onboarding-aml-completion.test.cjs",
+        "tests/ceidgPkd.test.mjs",
+        "tests/regon.test.cjs"
+      ],
+      "manual": [
+        "Pełne publiczne formularze, wygasły token, kompletność statusu, PDF i źródła rejestrowe."
+      ]
+    },
+    {
+      "name": "RODO",
+      "routes": [
+        "rodo"
+      ],
+      "tests": [
+        "tests/rodo-contract-regression.test.cjs",
+        "tests/contract-client-sync.test.cjs"
+      ],
+      "manual": [
+        "Dwukierunkowa synchronizacja NIP i danych; wygenerowany oraz podpisany PDF."
+      ]
+    },
+    {
+      "name": "Procedury i wzory",
+      "routes": [
+        "procedury"
+      ],
+      "tests": [
+        "tests/procedure-documents.test.cjs",
+        "tests/authorization-regression.test.cjs"
+      ],
+      "manual": [
+        "Owner dodaje plik; pracownik pobiera; nazwa pobrania, kategorie i wyszukiwanie."
+      ]
+    },
+    {
+      "name": "Zespół i uprawnienia",
+      "routes": [
+        "uzytkownicy"
+      ],
+      "tests": [
+        "tests/authorization-regression.test.cjs",
+        "tests/access-navigation.test.cjs"
+      ],
+      "manual": [
+        "Tworzenie i blokowanie konta, role, płace i odmowa dostępu przez bezpośredni URL."
+      ]
+    },
+    {
+      "name": "Komunikaty i powiadomienia",
+      "routes": [
+        "komunikaty",
+        "powiadomienia"
+      ],
+      "tests": [
+        "tests/notifications.test.cjs",
+        "tests/current-client-lists.test.cjs"
+      ],
+      "manual": [
+        "Adresaci komunikatu, przeczytanie powiadomienia i zgodność licznika; wysyłka tylko do skrzynki testowej."
+      ]
+    }
+  ]
+}

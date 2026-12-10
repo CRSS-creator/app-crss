@@ -15,9 +15,9 @@ function load(overrides={}, dependencies={}) {
 }
 const local={id:'local',numer:'WRF 173',wfirma_id:'draft',kontrahent_nip:'1234567890',data_wystawienia:'2026-10-16',okres:'2026-09-01',kwota_brutto:246};
 const final={id:'final',fullnumber:'FV 46/10/2026',contractor_nip:'1234567890',date:'2026-10-16',total:'246'};
-test('draft matching excludes prior invoices, occupied IDs and ambiguous candidates',()=>{
+test('draft matching excludes other issue months, occupied IDs and ambiguous candidates',()=>{
  const {findMatchingFinalWfirmaInvoice:match}=load();
- assert.equal(match(local,[{...final,date:'2026-10-05'}],new Set()),null);
+ assert.equal(match(local,[{...final,date:'2026-09-05'}],new Set()),null);
  assert.equal(match(local,[final],new Set(['final'])),null);
  assert.equal(match(local,[final,{...final,id:'another'}],new Set()),null);
  assert.equal(match(local,[{...final,total:'999'}],new Set()),null);
@@ -34,7 +34,7 @@ test('exact remote ID is fetched before replacement, including changed subscript
 });
 test('replacement cannot claim an ID already stored outside the selected invoices',async()=>{
  const {loadWfirmaInvoicesByMonth:loadInvoices}=load({findWfirmaInvoices:async()=>[{id:'draft',fullnumber:'WRF 173'},final],getWfirmaInvoice:async()=>({id:'draft',fullnumber:'WRF 173'})});
- const query={select(){return this},eq(){return this},neq(){return this},async maybeSingle(){return {data:{id:'other-local'},error:null}}};
+ const query={select(){return this},eq(){return this},gte(){return this},lte(){return this},in(){return this},neq(){return this},then(resolve){return Promise.resolve({data:[{id:'other-local',wfirma_id:'final'}],error:null}).then(resolve)},async maybeSingle(){return {data:{id:'other-local'},error:null}}};
  const data=await loadInvoices({from:()=>query},{},[local],'2026-10');
  assert.equal(data.get('draft').fullnumber,'WRF 173');
 });
@@ -82,7 +82,7 @@ test('confirmed final number resolves a disappeared draft despite edited subscri
  const {findMatchingFinalWfirmaInvoice:match,loadWfirmaInvoicesByMonth:loadInvoices}=load({findWfirmaInvoices:async()=>[changed],getWfirmaInvoice:async()=>null});
  assert.equal(match(renamed,[changed],new Set()).id,'final');
  assert.equal(match(renamed,[{...changed,contractor_nip:'9999999999'}],new Set()),null);
- const query={select(){return this},eq(){return this},neq(){return this},async maybeSingle(){return {data:null,error:null}}};
+ const query={select(){return this},eq(){return this},gte(){return this},lte(){return this},in(){return this},neq(){return this},then(resolve){return Promise.resolve({data:[],error:null}).then(resolve)},async maybeSingle(){return {data:null,error:null}}};
  const data=await loadInvoices({from:()=>query},{},[renamed],null);
  assert.equal(data.get('draft').id,'final');
  assert.equal(data.get('draft').total,'999');
@@ -105,7 +105,7 @@ test('transient reads retry twice, permanent errors do not retry',async()=>{
 test('confirmed replacement validates identity, period, occupied ID and stale selection',async()=>{
  const candidate={...final,id:'123',total:999};
  const {loadConfirmedReplacement:confirm}=load({getWfirmaInvoice:async()=>candidate});
- const query={select(){return this},eq(){return this},neq(){return this},async maybeSingle(){return {data:null,error:null}}};
+ const query={select(){return this},eq(){return this},gte(){return this},lte(){return this},in(){return this},neq(){return this},then(resolve){return Promise.resolve({data:[],error:null}).then(resolve)},async maybeSingle(){return {data:null,error:null}}};
  const admin={from:()=>query};const selection={invoiceId:local.id,previousWfirmaId:'draft',wfirmaId:'123'};
  assert.equal((await confirm(admin,{},local,selection)).id,'123');
  await assert.rejects(confirm(admin,{},local,{...selection,previousWfirmaId:'old'}),/zmieniło/);
@@ -136,7 +136,7 @@ test('selected refresh connection failure does not scan unrelated months',async(
 });
 test('selected refresh still resolves a disappeared draft through guarded recovery',async()=>{
  let listings=0;const api=load({getWfirmaInvoice:async()=>null,findWfirmaInvoices:async()=>{listings++;return [final]}});
- const query={select(){return this},eq(){return this},neq(){return this},async maybeSingle(){return {data:null,error:null}}};
+ const query={select(){return this},eq(){return this},gte(){return this},lte(){return this},in(){return this},neq(){return this},then(resolve){return Promise.resolve({data:[],error:null}).then(resolve)},async maybeSingle(){return {data:null,error:null}}};
  const result=await api.loadSelectedWfirmaInvoices({from:()=>query},{},[local],new Map(),new Map(),new Set());
  assert.equal(result.get('draft').id,'final');assert.ok(listings>0);
 });
@@ -144,7 +144,7 @@ test('selected refresh still resolves a disappeared draft through guarded recove
 test('real API NOT FOUND exception enters selected draft recovery and isolates successful selected reads',async()=>{
  const reads=[],snapshots=new Set(),errors=new Map();
  const api=load({getWfirmaInvoice:async(_,id)=>{reads.push(id);if(id==='draft')throw Error('wFirma NOT FOUND: {"status":{"code":"NOT FOUND"}}');return {...final,id};},findWfirmaInvoices:async()=>[final]});
- const query={select(){return this},eq(){return this},neq(){return this},async maybeSingle(){return {data:null,error:null}}};
+ const query={select(){return this},eq(){return this},gte(){return this},lte(){return this},in(){return this},neq(){return this},then(resolve){return Promise.resolve({data:[],error:null}).then(resolve)},async maybeSingle(){return {data:null,error:null}}};
  const result=await api.loadSelectedWfirmaInvoices({from:()=>query},{},[local,{...local,id:'other',wfirma_id:'existing'}],errors,new Map(),snapshots);
  assert.equal(result.get('draft').id,'final');assert.equal(result.get('existing').id,'existing');
  assert.equal(reads.filter(id=>id==='existing').length,1);assert.equal(snapshots.has(result.get('existing')),true);
@@ -163,21 +163,22 @@ test('empty monthly results do not replace the helpful missing-document message 
  assert.equal(result.size,0);assert.match(errors.get('draft'),/Nie znaleziono dokumentu/);assert.doesNotMatch(errors.get('draft'),/wFirma NOT FOUND/);
 });
 
-test('an existing selected draft is refreshed directly without any recovery listings',async()=>{
+test('an existing selected draft searches for an issued replacement before retaining the draft',async()=>{
  let reads=0;const snapshots=new Set();
  const draft={id:'draft',fullnumber:'WRF 173',type:'draft'};
- const api=load({getWfirmaInvoice:async()=>{reads++;return draft;},findWfirmaInvoices:async()=>{throw Error('must not list any invoices')}});
- const result=await api.loadSelectedWfirmaInvoices({},{},[local],new Map(),new Map(),snapshots);
- assert.equal(result.get('draft'),draft);assert.equal(reads,1);assert.equal(snapshots.has(draft),true);
+ const api=load({getWfirmaInvoice:async()=>{reads++;return draft;},findWfirmaInvoices:async()=>[draft]});
+ const query={select(){return this},in(){return this},neq:async()=>({data:[],error:null})};
+ const result=await api.loadSelectedWfirmaInvoices({from:()=>query},{},[local],new Map(),new Map(),snapshots);
+ assert.equal(result.get('draft'),draft);assert.equal(reads,1);
 });
 
-test('missing selected draft searches only its issue day and never rereads the missing ID',async()=>{
+test('missing selected draft searches its issue month and never rereads the missing ID',async()=>{
  let reads=0;const searches=[];
  const api=load({getWfirmaInvoice:async()=>{reads++;throw Error('wFirma NOT FOUND: missing')},findWfirmaInvoices:async args=>{searches.push(args);return [final]}});
- const query={select(){return this},eq(){return this},neq(){return this},async maybeSingle(){return {data:null,error:null}}};
+ const query={select(){return this},eq(){return this},gte(){return this},lte(){return this},in(){return this},neq(){return this},then(resolve){return Promise.resolve({data:[],error:null}).then(resolve)},async maybeSingle(){return {data:null,error:null}}};
  const result=await api.loadSelectedWfirmaInvoices({from:()=>query},{},[local],new Map(),new Map(),new Set());
  assert.equal(result.get('draft').id,'final');assert.equal(reads,1);assert.equal(searches.length,1);
- assert.equal(searches[0].dateFrom,'2026-10-16');assert.equal(searches[0].dateTo,'2026-10-16');
+ assert.equal(searches[0].dateFrom,'2026-10-01');assert.equal(searches[0].dateTo,'2026-10-31');
 });
 
 test('payment-only refresh updates the paid status without PDF, storage or snapshot RPC calls',async()=>{

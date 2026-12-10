@@ -64,6 +64,7 @@ test("the form renders separate editable name and control fields for all benefic
     "next/navigation": { useParams: () => ({ token: "test-token" }) },
     "@/app/design": { colors: {}, radius: {}, shadow: {} },
     "@/components/AppSelect": () => null,
+    "@/components/AppFormControls": { AppFormInput: "input" },
   });
   const html = renderToStaticMarkup(React.createElement(page.default));
   owners.forEach((owner) => {

@@ -44,3 +44,8 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+
+## Regression checks
+
+Use Node.js 24 and run `npm ci`, `npm run check`, and `npm run build` before publishing changes. New tests under `tests/` are discovered automatically. See [docs/TESTING.md](docs/TESTING.md) for the module matrix, GitHub Actions, browser/staging checks, and known coverage limits. Repository-wide agent requirements are in [AGENTS.md](AGENTS.md).

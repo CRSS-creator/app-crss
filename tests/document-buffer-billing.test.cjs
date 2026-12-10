@@ -83,3 +83,17 @@ test('document counts are included once, including manually edited descriptions'
   assert.equal(description.split('Liczba dostarczonych dokumentów').length-1,1);
  }finally{await db.close();}
 });
+
+test('advance invoice includes the preceding service month payroll and remains idempotent',async()=>{
+ const {db,client,settlement,invoice,amount}=await setup('z_gory');
+ try{
+  await db.query('update klienci set obsluga_kadrowa=true,koszt_obslugi_pracownika=75,koszt_obslugi_zleceniobiorcy=50 where id=$1',[client]);
+  const october=await settlement('2026-10-01',5);
+  await db.query('update rozliczenia_miesieczne set liczba_pracownikow=3 where id=$1',[october]);
+  const november=await settlement('2026-11-01',5),id=await invoice(november);
+  assert.equal(await amount(id),525);
+  const payroll=(await db.query("select kwota_netto,nazwa from faktury_pozycje where faktura_id=$1 and source_key='kadry'",[id])).rows[0];
+  assert.equal(Number(payroll.kwota_netto),225);assert.match(payroll.nazwa,/2026-10/);
+  await invoice(november);assert.equal(await amount(id),525);
+ }finally{await db.close();}
+});

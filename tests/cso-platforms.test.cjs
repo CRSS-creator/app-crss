@@ -37,6 +37,7 @@ function load() {
     if (name === "@/lib/supabaseClient") return { supabase };
     if (name === "@/app/design") return { colors: {}, radius: {}, shadow: {} };
     if (name === "@/components/AppSelect") return () => null;
+    if (name === "@/components/AccessGuard") return ({ children }) => typeof children === "function" ? children("owner", "owner") : children;
     if (name.startsWith("@/")) return ({ children }) => children;
     return require(name);
   }, { localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) } });

@@ -6,6 +6,8 @@ const instructions = [
 ];
 
 const nextConfig: NextConfig = {
+  // Keep the build with fictional backend credentials separate from deployable output.
+  distDir: process.env.CRSS_BROWSER_TEST === "1" ? ".next-e2e" : ".next",
   async headers() {
     return instructions.flatMap(({ path, fileName }) =>
       [path, encodeURI(path)].map((source) => ({
@@ -27,3 +29,4 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+

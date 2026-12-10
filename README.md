@@ -49,3 +49,8 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 ## Regression checks
 
 Use Node.js 24 and run `npm ci`, `npm run check`, and `npm run build` before publishing changes. New tests under `tests/` are discovered automatically. See [docs/TESTING.md](docs/TESTING.md) for the module matrix, GitHub Actions, browser/staging checks, and known coverage limits. Repository-wide agent requirements are in [AGENTS.md](AGENTS.md).
+
+
+## Browser regression (Chromium)
+
+Install once with `npx playwright install chromium`, then run `npm run check:all`. The browser suite uses fictional local data, isolated `.next-e2e` build output and no production services. See [docs/TESTING.md](docs/TESTING.md) for scenarios, safety boundaries, reports and CI.

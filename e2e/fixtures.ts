@@ -6,7 +6,9 @@ export const BACKEND='http://127.0.0.1:54329';
 export const test=base.extend<{ login: (role?:string)=>Promise<void> }>({
   page:async({page,context,request},use)=>{
     const forbidden:string[]=[];
-    await request.post(`${BACKEND}/__test/reset`);
+    const crashes:string[]=[];
+    page.on('pageerror',error=>crashes.push(error.message));
+    expect((await request.post(`${BACKEND}/__test/reset`)).ok()).toBe(true);
     await page.clock.setFixedTime(new Date('2026-12-10T12:00:00Z'));
     await context.route('**/*',async route=>{
       const url=new URL(route.request().url());
@@ -19,6 +21,7 @@ export const test=base.extend<{ login: (role?:string)=>Promise<void> }>({
       await route.continue();
     });
     await use(page);
+    expect(crashes,'Unhandled browser exceptions').toEqual([]);
     expect(forbidden,'Unexpected network calls must be mocked explicitly').toEqual([]);
     const state=await(await request.get(`${BACKEND}/__test/state`)).json();
     expect(state.unexpected,'Unknown backend endpoints').toEqual([]);

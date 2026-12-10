@@ -22,7 +22,7 @@ test('owner adds a categorized file and it survives reload with its application 
 });
 test('load failure shows retry and recovers without an empty successful list',async({page,login,request})=>{
   await login();await request.post(`${BACKEND}/__test/fail`,{data:{table:'procedury_wzory'}});await page.goto('/procedury');
-  await expect(page.getByRole('alert')).toContainText('Nie udało się wczytać materiałów.');
+  await expect(page.getByRole('alert').filter({hasText:'Nie udało się wczytać materiałów.'})).toBeVisible();
   await page.getByRole('button',{name:'Spróbuj ponownie',exact:true}).click();
   await expect(page.getByRole('button',{name:'Pobierz: Test Procedure',exact:true})).toBeVisible();
 });

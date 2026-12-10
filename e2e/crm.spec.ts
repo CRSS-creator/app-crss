@@ -20,5 +20,5 @@ test('moving the mouse outside CRM details does not close them; explicit Close w
   await page.getByRole('row').filter({hasText:'Test Existing Opportunity'}).getByRole('button',{name:'Szczegóły',exact:true}).click();
   const field=page.getByLabel('Nazwa firmy',{exact:true});await expect(field).toBeVisible();
   await page.mouse.move(2,2);await expect(field).toBeVisible();
-  await page.getByRole('button',{name:'Zamknij',exact:true}).click();await expect(field).toHaveCount(0);
+  await page.getByRole('button',{name:'Anuluj',exact:true}).click();await expect(field).toHaveCount(0);
 });

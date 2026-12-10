@@ -1,0 +1,10 @@
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+const require=createRequire(import.meta.url);
+const env={...process.env,CRSS_BROWSER_TEST:'1',NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:54329',NEXT_PUBLIC_SUPABASE_ANON_KEY:'test-only-publishable-key',SUPABASE_SERVICE_ROLE_KEY:'test-only-service-key',NEXT_TELEMETRY_DISABLED:'1'};
+const build=spawnSync(process.execPath,[require.resolve('next/dist/bin/next'),'build'],{stdio:'inherit',env});
+if(build.error)throw build.error;
+if(build.status!==0)process.exit(build.status??1);
+const tests=spawnSync(process.execPath,[require.resolve('@playwright/test/cli'),'test',...process.argv.slice(2)],{stdio:'inherit',env});
+if(tests.error)throw tests.error;
+process.exit(tests.status??1);

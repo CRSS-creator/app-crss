@@ -66,3 +66,26 @@ Workflow `.github/workflows/regression.yml` uruchamia się dla PR, push na `main
 Sam workflow sygnalizuje błąd; **nie blokuje bezpośredniego push na `main` ani wdrożenia**. Żeby wymuszać przechodzenie kontroli przed scaleniem, w ustawieniach GitHuba ustaw regułę dla `main`: wymagany pull request i wymagane kontrole `regression` oraz `build`, a także brak pomijania reguły przez zwykły proces zmian. Wybierz te kontrole po pierwszym uruchomieniu workflow. Automatyczny deploy powinien następować dopiero po ich sukcesie. Zmiana ochrony gałęzi i procesu wdrożenia jest osobną czynnością administracyjną; ten zestaw jej nie włącza.
 
 Przy braku sieci lub zależności raportuj ograniczenie osobno. Wynik testów na zainstalowanych zależnościach nie jest potwierdzeniem świeżego `npm ci`; TypeScript nie jest potwierdzeniem udanego builda; zielony test z atrapami nie jest testem produkcyjnej integracji.
+
+
+## Testy w prawdziwej przeglądarce (Playwright)
+
+Playwright jest przypięty do wersji 1.65.2. Instalacja przeglądarki jest jednorazowa:
+
+```sh
+npm ci
+npx playwright install chromium
+npm run check:all
+```
+
+Na Linuxie może być potrzebne `npx playwright install --with-deps chromium`. Samo `npm run test:browser` buduje aplikację z fikcyjną konfiguracją i uruchamia testy Chromium. `npm run test:browser:ui` otwiera tryb interaktywny. Nie podawaj adresu produkcyjnej aplikacji ani prawdziwych danych logowania.
+
+Testy uruchamiają pełny interfejs Next.js pod `http://127.0.0.1:3210` i lokalną atrapę Supabase pod `http://127.0.0.1:54329`. Oba porty muszą być wolne; istniejący serwer nie jest przejmowany. Budowa z danymi testowymi trafia do osobnego `.next-e2e`, więc nie nadpisuje deployowalnego `.next`. Konfiguracja normalnej aplikacji pozostaje bez zmian. Nie wdrażaj artefaktu `.next-e2e`.
+
+Każdy scenariusz resetuje fikcyjne dane, ma własny kontekst przeglądarki, a scenariusze wykonują się pojedynczo. Zapis i odświeżenie czytają stan lokalnego backendu; nie jest to wyłącznie statyczny zrzut ekranu. Połączenia przeglądarki poza te dwa adresy są blokowane i powodują błąd testu. Wywołania aplikacyjnych endpointów wysyłkowych są blokowane; serwer Next ma dodatkową blokadę połączeń wychodzących poza loopback. Backend testowy nie ma połączenia z produkcyjną bazą, pocztą ani wFirmą.
+
+Pliki w `e2e/*.spec.ts` obejmują: nieudaną i udaną autoryzację, odmowę dostępu do CFO, sesję po odświeżeniu, tworzenie/edycję MRR, listę aktywnych klientów, A1 z opiekunem i archiwalnym klientem, pozostawanie szczegółów po wyjściu myszą, kategorie materiałów, wyszukiwanie, nazwę pobrania, dodanie pliku, błąd ładowania i ponowienie, a także anulowanie/potwierdzenie usunięcia tematu po odświeżeniu.
+
+To rzeczywiste testy interfejsu z atrapą API. **Nie potwierdzają rzeczywistych polityk RLS, działania serwera Supabase ani integracji z wFirmą/pocztą.** Pozostałe kroki `manual` z matrycy nadal obowiązują dla nieobjętych scenariuszy. Pola `browserTests` w matrycy wskazują faktyczne pliki Playwright.
+
+Workflow `Browser regression` działa dla PR i zmian na `main`. Instaluje Chromium, uruchamia pełny `npm run check` i testy przeglądarkowe. Przy błędzie zapisuje zrzut ekranu, nagranie oraz ślad Playwright. Raport HTML i JUnit są artefaktem `browser-regression-results` przez 7 dni. W regule ochrony `main` dodaj też wymaganą kontrolę `browser`. Nie wymaga to płatnej usługi ani sekretów produkcyjnych.

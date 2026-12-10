@@ -7,7 +7,7 @@ Przed zmianami przeczytaj `docs/TESTING.md` oraz scenariusze danego modułu w `t
 
 1. Dla naprawianego błędu dodaj test zachowania: powinien wykrywać błąd przed poprawką i przechodzić po niej. Nie kopiuj logiki produkcyjnej do testu.
 2. Uruchom `npm run test:inventory` i pełne `npm test`. Nowe pliki `*.test.cjs` / `*.test.mjs` w `tests/` są wykrywane automatycznie.
-3. Uruchom `npm run typecheck`. Przy zmianie kodu aplikacji, zależności, routingu lub konfiguracji uruchom również `npm run build`.
+3. Uruchom `npm run test:browser` (Playwright z lokalnym fikcyjnym backendem). `npm run check:all` wykonuje komplet: regresje, typy, izolowany build i testy przeglądarkowe. Nie pomijaj testów przeglądarkowych przy zmianie UI, uprawnień, list i zapisywania danych. Uruchom `npm run typecheck`. Przy zmianie kodu aplikacji, zależności, routingu lub konfiguracji uruchom również `npm run build`.
 4. Dla SQL testuj końcowy stan po wszystkich istotnych migracjach, nie tylko starą migrację. Sprawdź powtórne wykonanie, historię, uprawnienia i granice okresów. Nie edytuj zastosowanych migracji.
 5. Przy zmianach interfejsu wykonaj odpowiednie kroki przeglądarkowe z matrycy. Wynik testów logiki nie zastępuje testu kliknięć, zapisu, odświeżenia i powrotu do widoku.
 6. W odpowiedzi podaj wynik i liczbę testów, wynik typów/builda oraz ograniczenia. Brak narzędzi, zależności lub środowiska nie oznacza zaliczenia: napisz dokładnie, czego nie sprawdzono.
@@ -20,4 +20,4 @@ Przed zmianami przeczytaj `docs/TESTING.md` oraz scenariusze danego modułu w `t
 - Nie zmieniaj wystawionych faktur, zamkniętych okresów i dokumentów historycznych jako efektu ubocznego testu.
 - Publikacja na `main` nie jest wdrożeniem na serwer. Nie deklaruj wdrożenia bez jego wykonania i sprawdzenia.
 
-GitHub Actions uruchamia testy dla PR i zmian na `main`. Dla twardej blokady scalania właściciel repozytorium powinien ustawić wymagane kontrole `regression` i `build` w regule ochrony `main` (patrz `docs/TESTING.md`).
+GitHub Actions uruchamia testy dla PR i zmian na `main`. Dla twardej blokady scalania właściciel repozytorium powinien ustawić wymagane kontrole `regression`, `build` i `browser` w regule ochrony `main` (patrz `docs/TESTING.md`).

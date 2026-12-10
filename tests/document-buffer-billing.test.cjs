@@ -14,6 +14,7 @@ async function setup(model = 'z_dolu', enabled = true) {
   await db.exec(read('20261209110226_five_document_subscription_buffer.sql'));
   await db.exec(read('20261209110327_subscription_tiers_bigint_document_counts.sql'));
   await db.exec(read('20261210085403_preserve_billed_periods_on_subscription_tier_change.sql'));
+  await db.exec(read('20261210115000_document_allowances_and_invoice_descriptions.sql'));
   const client = (await db.query(`insert into klienci(model_fakturowania, abonament, limit_dokumentow, koszt_dodatkowego_dokumentu, kilka_abonamentow, abonamenty_progi, abonamenty_od)
     values ($1,300,10,15,$2,$3::jsonb,$4) returning id`, [model,enabled, enabled ? '[{"abonament":300,"limit_dokumentow":10},{"abonament":500,"limit_dokumentow":30}]' : '[]', enabled ? '2026-11-01' : null])).rows[0].id;
   async function settlement(period, docs) {
@@ -36,14 +37,50 @@ test('all tier boundaries include five free documents and highest tier overage e
   }
  }finally{await db.close();}
 });
-test('single subscriptions receive the same five-document allowance',async()=>{
- const {db,settlement,invoice,amount}=await setup('z_dolu',false);
- try{
-  for(const [month,docs,expected] of [[11,14,300],[12,15,300],[1,16,315]]){
-   assert.equal(await amount(await invoice(await settlement(month===1?'2027-01-01':`2026-${month}-01`,docs))),expected);
+test('standard allowance waives at most two documents and charges the full overage beyond it', async () => {
+  const { db, settlement, invoice, amount } = await setup('z_dolu', false);
+  try {
+    for (const [period, docs, expected] of [
+      ['2026-11-01', 12, 300],
+      ['2026-12-01', 13, 345],
+      ['2027-01-01', 16, 390],
+    ]) {
+      const sid = await settlement(period, docs);
+      const id = await invoice(sid);
+      await invoice(sid);
+      assert.equal(await amount(id), expected);
+      const { rows: [draft] } = await db.query('select opis from faktury where id=$1', [id]);
+      const month = period.slice(5, 7) + '/' + period.slice(0, 4);
+      assert.equal(draft.opis, 'Limit dokumentów zgodnie z umową: 10, faktycznie dostarczone za okres ' + month + ': ' + docs + '.');
+      const { rows } = await db.query(
+        'select p.ilosc from faktury_pozycje p join rozliczenia_oplaty_dodatkowe f on f.id=p.rozliczenie_oplata_id where p.faktura_id=$1 and f.billing_origin=$2',
+        [id, 'documents'],
+      );
+      assert.deepEqual(rows.map(row => Number(row.ilosc)), docs > 12 ? [docs - 10] : []);
+    }
+  } finally {
+    await db.close();
   }
- }finally{await db.close();}
 });
+
+test('standard draft regeneration replaces legacy document lines and preserves a manual note', async () => {
+  const { db, settlement, invoice } = await setup('z_dolu', false);
+  try {
+    const sid = await settlement('2026-11-01', 16);
+    const id = await invoice(sid);
+    await db.query('update faktury set opis_reczny=true, opis=$1 where id=$2', [
+      'Liczba dostarczonych dokumentów za okres 11/2026: 15.\nLimit dokumentów zgodnie z umową: 10 + bufor 5 dokumentów, faktycznie dostarczone za okres 11/2026: 15.\nNotatka ręczna',
+      id,
+    ]);
+    await invoice(sid);
+    await invoice(sid);
+    const { rows: [draft] } = await db.query('select opis from faktury where id=$1', [id]);
+    assert.equal(draft.opis, 'Limit dokumentów zgodnie z umową: 10, faktycznie dostarczone za okres 11/2026: 16.\nNotatka ręczna');
+  } finally {
+    await db.close();
+  }
+});
+
 test('advance billing carries only tier differences, once, and issued invoices remain unchanged',async()=>{
  const {db,settlement,invoice,amount}=await setup('z_gory');
  try{

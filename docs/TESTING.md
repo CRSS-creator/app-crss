@@ -6,8 +6,8 @@ Wymagany Node.js 24 i zależności zgodne z `package-lock.json`:
 
 ```sh
 npm ci
-npm run check
-npm run build
+npx playwright install chromium
+npm run check:all
 ```
 
 `npm run check` sprawdza matrycę stron, uruchamia wszystkie testy i sprawdza TypeScript. `npm test` uruchamia sam pełny zestaw, `npm run test:regression` dodaje kontrolę matrycy. Nie trzeba dodawać nowych plików do skryptu: runner wykrywa wszystkie `tests/**/*.test.cjs` i `tests/**/*.test.mjs`. Brak testów lub błąd procesu oznacza błąd całego polecenia. Nie ma trybu „pomiń błędy”.

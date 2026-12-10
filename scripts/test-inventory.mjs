@@ -13,7 +13,7 @@ const missing=pages(join(root,'src/app')).filter(page=>!mapped.has(page));
 if(missing.length)throw Error('Add regression scenarios for new pages to tests/coverage-plan.json: '+missing.join(', '));
 for(const module of plan.modules) {
   if(!module.tests.length)throw Error('No automatic tests declared for '+module.name);
-  for(const file of module.tests)if(!existsSync(join(root,file)))throw Error('Missing test file: '+file);
+  for(const file of [...module.tests,...(module.browserTests||[])])if(!existsSync(join(root,file)))throw Error('Missing test file: '+file);
   console.log(`${module.name}: ${module.tests.length} test files; ${module.manual.length} browser/staging checks`);
 }
 console.log(`Mapped ${pages(join(root,'src/app')).length} pages. This is a scenario inventory, not a coverage percentage.`);

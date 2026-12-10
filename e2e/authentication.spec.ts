@@ -4,6 +4,9 @@ test('anonymous access redirects to login',async({page})=>{
   await page.goto('/crm');await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('heading',{name:'Logowanie',exact:true})).toBeVisible();
 });
+test('test API client refuses non-local destinations without sending a request',async({request})=>{
+  expect(()=>request.get('https://production.invalid/')).toThrow('Test API request blocked');
+});
 test('invalid credentials preserve login screen and show an error',async({page})=>{
   await page.goto('/login');await page.getByPlaceholder('Adres email').fill('owner@example.test');
   await page.getByPlaceholder('Hasło',{exact:true}).fill('WrongPassword');

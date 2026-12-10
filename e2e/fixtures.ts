@@ -4,6 +4,22 @@ import type { Page } from '@playwright/test';
 export const APP='http://127.0.0.1:3210';
 export const BACKEND='http://127.0.0.1:54329';
 export const test=base.extend<{ login: (role?:string)=>Promise<void> }>({
+  request:async({playwright},use)=>{
+    const raw=await playwright.request.newContext({baseURL:APP});
+    const methods=new Set(['fetch','get','post','put','patch','delete','head']);
+    const safe=new Proxy(raw,{get(target,key){
+      const value=Reflect.get(target,key);
+      if(typeof value!=='function')return value;
+      if(!methods.has(String(key)))return value.bind(target);
+      return(...args:unknown[])=>{
+        if(typeof args[0]!=='string')throw new Error('Test API requests require an explicit local URL');
+        const url=new URL(args[0],APP);
+        if(![APP,BACKEND].includes(url.origin))throw new Error('Test API request blocked: '+url.origin);
+        return value.apply(target,args);
+      };
+    }});
+    try{await use(safe);}finally{await raw.dispose();}
+  },
   page:async({page,context,request},use)=>{
     const forbidden:string[]=[];
     const crashes:string[]=[];

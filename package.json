@@ -11,7 +11,10 @@
     "test:regression": "npm run test:inventory && npm test",
     "test:inventory": "node scripts/test-inventory.mjs",
     "typecheck": "tsc --noEmit",
-    "check": "npm run test:regression && npm run typecheck"
+    "check": "npm run test:regression && npm run typecheck",
+    "test:browser": "playwright test",
+    "test:browser:ui": "playwright test --ui",
+    "check:all": "npm run check && npm run build && npm run test:browser"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
@@ -33,7 +36,8 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "@playwright/test": "1.65.2"
   },
   "engines": {
     "node": ">=24 <25"

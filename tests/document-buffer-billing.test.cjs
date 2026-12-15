@@ -16,6 +16,7 @@ async function setup(model = 'z_dolu', enabled = true) {
   await db.exec(read('20261210085403_preserve_billed_periods_on_subscription_tier_change.sql'));
   await db.exec(read('20261210115000_document_allowances_and_invoice_descriptions.sql'));
   await db.exec(read('20261215110808_unlimited_document_description.sql'));
+  await db.exec(read('20261215111705_require_invoice_accounting_package.sql'));
   const client = (await db.query(`insert into klienci(model_fakturowania, abonament, limit_dokumentow, koszt_dodatkowego_dokumentu, kilka_abonamentow, abonamenty_progi, abonamenty_od)
     values ($1,300,10,15,$2,$3::jsonb,$4) returning id`, [model,enabled, enabled ? '[{"abonament":300,"limit_dokumentow":10},{"abonament":500,"limit_dokumentow":30}]' : '[]', enabled ? '2026-11-01' : null])).rows[0].id;
   async function settlement(period, docs) {
@@ -154,5 +155,39 @@ test('unlimited contracts show only document count and preserve draft notes and 
     assert.equal(await description(),expected);
     assert.equal(await amount(id),300);
   } finally { await db.close(); }
+});
+
+
+test('no accounting package blocks late delivery and all other fees for both billing models', async () => {
+  for (const model of ['z_dolu','z_gory']) {
+    const {db,client,settlement,invoice}=await setup(model,false);
+    try {
+      for (const [month,price] of [['11',null],['12',0]]) {
+        await db.query('update klienci set abonament=$1 where id=$2',[price,client]);
+        const sid=await settlement('2026-'+month+'-01',45);
+        await db.query(`insert into rozliczenia_oplaty_dodatkowe(rozliczenie_id,nazwa,kwota_netto)
+          values ($1,'Nieterminowe dostarczenie dokumentów',150),($1,'Inna usługa',240)`,[sid]);
+        assert.equal(await invoice(sid),null);
+        assert.equal(await invoice(sid),null);
+        assert.equal((await db.query('select * from faktury')).rows.length,0);
+        assert.equal((await db.query('select * from faktury_pozycje')).rows.length,0);
+        assert.equal((await db.query('select * from rozliczenia_oplaty_dodatkowe where faktura_id is not null')).rows.length,0);
+      }
+    } finally {await db.close();}
+  }
+});
+
+test('removing a package blocks old drafts, direct creation and queueing, but not imported invoices',async()=>{
+  const {db,client,settlement,invoice}=await setup('z_dolu',false);
+  try {
+    const id=await invoice(await settlement('2026-11-01',10));
+    assert.ok(id);
+    await db.query('update klienci set abonament=null where id=$1',[client]);
+    await assert.rejects(db.query('select claim_invoice_for_billing($1)',[id]),/pakietu księgowego/);
+    await assert.rejects(db.query("update faktury set wfirma_sync_status='w_kolejce' where id=$1",[id]),/pakietu księgowego/);
+    await assert.rejects(db.query("insert into faktury(klient_id,okres) values ($1,'2026-12-01')",[client]),/pakietu księgowego/);
+    await db.query("insert into faktury(klient_id,okres,zrodlo,wfirma_id,status) values ($1,'2026-09-01','wfirma','123','wystawiona')",[client]);
+    assert.equal((await db.query('select wfirma_sync_status from faktury where id=$1',[id])).rows[0].wfirma_sync_status,'nie_wyslano');
+  } finally {await db.close();}
 });
 

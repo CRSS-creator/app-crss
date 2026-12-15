@@ -181,7 +181,16 @@ export async function fetchClients(caregiversRequest?: Promise<ClientCaregiversR
 // Historical records still need client identity after service has ended.
 export async function fetchClientsForRecords(clientIds: string[]) {
   if (!clientIds.length) return { data: [], error: null };
-  return fetchClientList(undefined, [...new Set(clientIds)]);
+  const ids = [...new Set(clientIds)];
+  const result = await fetchClientList(undefined, ids);
+  if (result.error) return result;
+  const found = new Set(result.data.map((row: { id: string }) => row.id));
+  const missing = ids.filter(id => !found.has(id));
+  if (!missing.length) return result;
+  // Archived A1 entries need a label, even when full client cards are restricted.
+  const labels = await supabase.rpc("archived_a1_client_labels", { client_ids: missing });
+  if (labels.error) return { ...result, error: labels.error };
+  return { ...result, data: [...result.data, ...(labels.data ?? [])] };
 }
 
 const ARCHIVE_FILTER = "status_klienta.is.null,and(status_klienta.not.ilike.aktywny,status_klienta.not.ilike.onboarding)";

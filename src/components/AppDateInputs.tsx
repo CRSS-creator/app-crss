@@ -99,7 +99,7 @@ export function AppMonthInput({ value, onChange, disabled = false, style, ariaLa
           >
             Ten miesiąc
           </button>
-        </div>, document.body
+        </div>, buttonRef.current?.closest("dialog[open]") ?? document.body
       )}
     </>
   );
@@ -193,7 +193,7 @@ export function AppDateInput({ value, onChange, disabled = false, style, ariaLab
           >
             Dzisiaj
           </button>
-        </div>, document.body
+        </div>, buttonRef.current?.closest("dialog[open]") ?? document.body
       )}
     </>
   );
@@ -538,3 +538,4 @@ function EditablePickerField({ mode, anchorRef, open, onOpen, value, onChange, d
     {error && <small role="alert" style={{ color: colors.danger, fontSize: 11 }}>{error}</small>}
   </div>;
 }
+

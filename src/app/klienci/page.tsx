@@ -263,22 +263,23 @@ function ClientsContent({
   currentUserId: string | null;
 }) {
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const canOpenArchive = currentRole === "owner" || currentRole === "manager";
   const [restored, setRestored] = useState<Client | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    if (!archiveOpen) return;
+    if (!archiveOpen || !canOpenArchive) return;
     dialog.current?.showModal();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = previous; };
-  }, [archiveOpen]);
+  }, [archiveOpen, canOpenArchive]);
 
   return (
     <>
       <ClientList currentRole={currentRole} currentUserId={currentUserId}
-        restored={restored} openArchive={() => setArchiveOpen(true)} />
-      {archiveOpen && (
+        restored={restored} openArchive={canOpenArchive ? () => setArchiveOpen(true) : undefined} />
+      {canOpenArchive && archiveOpen && (
         <dialog ref={dialog} aria-label="Archiwum klientów"
           onCancel={event => {
             if (dialog.current?.querySelector("aside")) event.preventDefault();
@@ -456,12 +457,12 @@ return (
         </div>
 
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <button type="button" aria-haspopup="dialog" onClick={openArchive}
+          {openArchive && <button type="button" aria-haspopup="dialog" onClick={openArchive}
             style={{ display: "flex", alignItems: "center", gap: 10, border: `1px solid ${colors.border}`,
               borderRadius: radius.button, background: colors.card, color: colors.navy,
               padding: "13px 16px", fontWeight: 800, cursor: "pointer" }}>
             <Archive size={18} aria-hidden /> Archiwum
-          </button>
+          </button>}
 {canCreateClient && (
   <button
     style={primaryButtonStyle}

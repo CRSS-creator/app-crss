@@ -102,3 +102,40 @@ test("archive reads beyond the first page without dropping the last client", asy
   assert.deepEqual(db.calls.map(call => call.range), [[0,499],[500,999]]);
   assert.deepEqual(Array.from(result.data, row => row.id), rows.map(row => row.id));
 });
+
+test("archive policies restrict cards and edits but keep assigned A1 labels", async () => {
+  const { PGlite } = require("@electric-sql/pglite");
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create role authenticated; create role anon; create schema auth;
+      create function auth.uid() returns uuid language sql as $$select '00000000-0000-4000-8000-000000000001'::uuid$$;
+      create function public.current_user_role() returns text language sql as $$select current_setting('app.role')$$;
+      create function public.can_access_client(uuid) returns boolean language sql as $$select $1 <> '00000000-0000-4000-8000-000000000004'::uuid$$;
+      create table profiles(id uuid, full_name text,email text,aktywne boolean);
+      insert into profiles values(auth.uid(),'Test','test@example.test',true);
+      create table klienci(id uuid primary key,nazwa text,nip text,email text,opiekun_id uuid,status_klienta text);
+      insert into klienci select ('00000000-0000-4000-8000-00000000000'||i)::uuid,'Test','','',auth.uid(),s
+        from unnest(array['Aktywny','Onboarding','Archiwalny','Zawieszony','Do zamknięcia',null]) with ordinality t(s,i);
+      create table kadry_a1(klient_id uuid,rozliczona_at date);
+      insert into kadry_a1 select id,case when status_klienta='Do zamknięcia' then null else current_date end from klienci where status_klienta in ('Archiwalny','Zawieszony','Do zamknięcia');
+      alter table klienci enable row level security;
+      create policy assigned on klienci using(public.can_access_client(id));
+      grant select,update on klienci to authenticated;
+    `);
+    const migration=fs.readFileSync('supabase/migrations/20261215130000_client_archive_roles.sql','utf8');
+    await db.exec(migration);
+    await db.exec(migration);
+    const ids=(await db.query('select id from klienci')).rows.map(r=>r.id);
+    await db.exec('set role authenticated');
+    for (const [role,count] of [['owner',5],['manager',5],['admin',2],['accountant',2],['handlowiec',2]]) {
+      await db.query("select set_config('app.role',$1,false)",[role]);
+      assert.equal((await db.query('select id from klienci')).rows.length,count,role);
+      assert.equal((await db.query("update klienci set nazwa='Changed' returning id")).rows.length,count,role);
+    }
+    await db.exec("set app.role='accountant'");
+    const labels=await db.query('select * from archived_a1_client_labels($1::uuid[])',[ids]);
+    assert.deepEqual(labels.rows.map(r=>r.id),['00000000-0000-4000-8000-000000000003']);
+  } finally {await db.close();}
+});
+

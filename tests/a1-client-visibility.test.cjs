@@ -26,15 +26,21 @@ test("record lookup is limited to explicit IDs and does not widen operational li
   const calls = [];
   const chain = { select() { return this; }, in(key, ids) { calls.push(["in", key, ids]); return this; }, or(filter) { calls.push(["or", filter]); return this; }, order: async () => ({ data: [], error: null }) };
   const service = run(fs.readFileSync("src/lib/clientService.ts", "utf8"), {
-    "@/lib/supabaseClient": { supabase: { from: () => chain } },
+    "@/lib/supabaseClient": { supabase: { from: () => chain, rpc: async (name, args) => {
+      assert.equal(name, "archived_a1_client_labels");
+      assert.deepEqual(Array.from(args.client_ids), ["former"]);
+      return { data: [{ id: "former", nazwa: "Archived A1" }], error: null };
+    } } },
     "@/lib/currentClients": { CURRENT_CLIENT_FILTER: "current-only" },
   });
   await service.fetchClientsForRecords([]);
   assert.equal(calls.length, 0);
-  await service.fetchClientsForRecords(["former", "former"]);
+  const result = await service.fetchClientsForRecords(["former", "former"]);
+  assert.equal(result.data[0].nazwa, "Archived A1");
   assert.equal(calls[0][0], "in");
   assert.deepEqual(Array.from(calls[0][2]), ["former"]);
   await service.fetchClients();
   assert.equal(calls[1][0], "or");
   assert.equal(calls[1][1], "current-only");
 });
+

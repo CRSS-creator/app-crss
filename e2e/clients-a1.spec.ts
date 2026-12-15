@@ -74,3 +74,32 @@ test('reactivating a former client moves the record back to the main list', asyn
   await page.reload();
   await expect(page.getByText('Test Former Client')).toBeVisible();
 });
+
+test('accountant cannot open the client archive', async ({page, login}) => {
+  await login('accountant');
+  await page.goto('/klienci');
+  await expect(page.getByText('Test Active Client')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Archiwum', exact:true})).toHaveCount(0);
+});
+
+test('manager can pick and save a month inside the client archive', async ({page, login}) => {
+  await login('manager');
+  await page.goto('/klienci');
+  const dialog = page.getByRole('dialog',{name:'Archiwum klientów'});
+  const field = dialog.getByText('Pierwszy okres rozliczeniowy',{exact:true}).locator('..');
+  async function edit() {
+    await page.getByRole('button',{name:'Archiwum', exact:true}).click();
+    await dialog.getByRole('row').filter({hasText:'Test Former Client'}).getByRole('button',{name:'Szczegóły'}).click();
+    await dialog.getByRole('button',{name:'Edytuj dane'}).click();
+  }
+  await edit();
+  await field.getByRole('button',{name:'Otwórz kalendarz'}).click();
+  await dialog.getByRole('button',{name:'maj', exact:true}).click({timeout:5000});
+  await expect(field.locator('input').first()).toHaveValue('05.2026');
+  await dialog.getByRole('button',{name:'Zapisz zmiany'}).click();
+  await expect(dialog.getByRole('button',{name:'Edytuj dane'})).toBeVisible();
+  await page.reload();
+  await edit();
+  await expect(field.locator('input').first()).toHaveValue('05.2026');
+});
+

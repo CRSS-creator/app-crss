@@ -15,6 +15,7 @@ async function setup(model = 'z_dolu', enabled = true) {
   await db.exec(read('20261209110327_subscription_tiers_bigint_document_counts.sql'));
   await db.exec(read('20261210085403_preserve_billed_periods_on_subscription_tier_change.sql'));
   await db.exec(read('20261210115000_document_allowances_and_invoice_descriptions.sql'));
+  await db.exec(read('20261215110808_unlimited_document_description.sql'));
   const client = (await db.query(`insert into klienci(model_fakturowania, abonament, limit_dokumentow, koszt_dodatkowego_dokumentu, kilka_abonamentow, abonamenty_progi, abonamenty_od)
     values ($1,300,10,15,$2,$3::jsonb,$4) returning id`, [model,enabled, enabled ? '[{"abonament":300,"limit_dokumentow":10},{"abonament":500,"limit_dokumentow":30}]' : '[]', enabled ? '2026-11-01' : null])).rows[0].id;
   async function settlement(period, docs) {
@@ -134,3 +135,24 @@ test('advance invoice includes the preceding service month payroll and remains i
   await invoice(november);assert.equal(await amount(id),525);
  }finally{await db.close();}
 });
+
+test('unlimited contracts show only document count and preserve draft notes and amounts', async () => {
+  const {db,client,settlement,invoice,amount}=await setup('z_dolu',false);
+  try {
+    await db.query('update klienci set limit_dokumentow=null where id=$1',[client]);
+    const sid=await settlement('2026-11-01',23);
+    const id=await invoice(sid);
+    const description=async () => (await db.query('select opis from faktury where id=$1',[id])).rows[0].opis;
+    const expected='Liczba dostarczonych dokumentów za okres 11/2026: 23.';
+    assert.equal(await description(),expected);
+    assert.equal(await amount(id),300);
+    await db.query('update faktury set opis=$1 where id=$2',['Limit dokumentów zgodnie z umową: brak limitu, faktycznie dostarczone za okres 11/2026: 23.\nNotatka',id]);
+    await db.exec(read('20261215110808_unlimited_document_description.sql'));
+    assert.equal(await description(),expected+'\nNotatka');
+    await db.query('update klienci set limit_dokumentow=0 where id=$1',[client]);
+    await invoice(sid);
+    assert.equal(await description(),expected);
+    assert.equal(await amount(id),300);
+  } finally { await db.close(); }
+});
+

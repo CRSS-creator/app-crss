@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabaseClient";
-import { CURRENT_CLIENT_FILTER } from "@/lib/currentClients";
+import { CURRENT_CLIENT_FILTER, isCurrentClient } from "@/lib/currentClients";
 
 const CLIENT_SELECT = `
       id,
@@ -184,17 +184,37 @@ export async function fetchClientsForRecords(clientIds: string[]) {
   return fetchClientList(undefined, [...new Set(clientIds)]);
 }
 
-async function fetchClientList(caregiversRequest?: Promise<ClientCaregiversResult>, clientIds?: string[]) {
+const ARCHIVE_FILTER = "status_klienta.is.null,and(status_klienta.not.ilike.aktywny,status_klienta.not.ilike.onboarding)";
+
+export async function fetchArchivedClients(caregiversRequest?: Promise<ClientCaregiversResult>) {
+  const rows = [];
+  for (let offset = 0; ; offset += archivePageSize) {
+    const result = await fetchClientList(caregiversRequest, undefined, offset);
+    if (result.error) return result;
+    for (const row of result.data) {
+      if (!isCurrentClient(row)) rows.push(row);
+    }
+    if (result.data.length < archivePageSize) return { data: rows, error: null };
+  }
+}
+
+const archivePageSize = 500;
+
+async function fetchClientList(caregiversRequest?: Promise<ClientCaregiversResult>, clientIds?: string[], archiveOffset?: number) {
   const query = supabase.from("klienci").select(CLIENT_SELECT);
+  if (archiveOffset !== undefined) query.range(archiveOffset, archiveOffset + archivePageSize - 1);
+  const filter = archiveOffset === undefined ? CURRENT_CLIENT_FILTER : ARCHIVE_FILTER;
+  const sortBy = archiveOffset === undefined ? "nazwa" : "id";
   let result: Awaited<ReturnType<typeof supabase.from>> | any = await (clientIds
     ? query.in("id", clientIds)
-    : query.or(CURRENT_CLIENT_FILTER)).order("nazwa", { ascending: true });
+    : query.or(filter)).order(sortBy, { ascending: true });
 
   if (isMissingBusinessAddressColumn(result.error)) {
     const fallback = supabase.from("klienci").select(CLIENT_SELECT_WITHOUT_ADDRESS);
+    if (archiveOffset !== undefined) fallback.range(archiveOffset, archiveOffset + archivePageSize - 1);
     result = await (clientIds
       ? fallback.in("id", clientIds)
-      : fallback.or(CURRENT_CLIENT_FILTER)).order("nazwa", { ascending: true });
+      : fallback.or(filter)).order(sortBy, { ascending: true });
   }
 
   if (result.error) return result;

@@ -14,6 +14,7 @@ import {
   createClient as createClientRecord,
   fetchClientCaregivers,
   fetchClients,
+  fetchArchivedClients,
   updateClient,
 } from "@/lib/clientService";
 import { isCurrentClient } from "@/lib/currentClients";
@@ -35,7 +36,7 @@ import {
   canManageClients as canManageClientsPermission,
   type UserRole,
 } from "@/lib/permissions";
-import { X } from "lucide-react";
+import { Archive, X } from "lucide-react";
 
 
 type Profile = {
@@ -193,7 +194,7 @@ const VAT_SETTLEMENT_PERIOD_OPTIONS = [
 ];
 
 const EMPTY_FILTER = "Wszystkie";
-const STATUS_FILTER_OPTIONS = [{ value: EMPTY_FILTER, label: "Status" }, ...CLIENT_STATUS_OPTIONS.filter((option) => isCurrentClient({ status_klienta: option.value }))];
+const statusFilterOptions = (archive: boolean) => [{ value: EMPTY_FILTER, label: "Status" }, ...CLIENT_STATUS_OPTIONS.filter((option) => isCurrentClient({ status_klienta: option.value }) !== archive)];
 const LEGAL_FORM_FILTER_OPTIONS = [
   { value: EMPTY_FILTER, label: "Forma prawna" },
   ...LEGAL_FORM_OPTIONS.filter((option) => option.value),
@@ -261,6 +262,52 @@ function ClientsContent({
   currentRole: UserRole | null;
   currentUserId: string | null;
 }) {
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [restored, setRestored] = useState<Client | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (!archiveOpen) return;
+    dialog.current?.showModal();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [archiveOpen]);
+
+  return (
+    <>
+      <ClientList currentRole={currentRole} currentUserId={currentUserId}
+        restored={restored} openArchive={() => setArchiveOpen(true)} />
+      {archiveOpen && (
+        <dialog ref={dialog} aria-label="Archiwum klientów"
+          onCancel={event => {
+            if (dialog.current?.querySelector("aside")) event.preventDefault();
+          }}
+          onClose={() => setArchiveOpen(false)}
+          style={{ width: "calc(100vw - 20px)", maxWidth: "none", height: "calc(100dvh - 20px)", maxHeight: "none",
+            margin: "auto", border: `1px solid ${colors.border}`, borderRadius: radius.card,
+            padding: "clamp(12px, 3vw, 36px)", boxSizing: "border-box", background: colors.white,
+            boxShadow: "0 32px 90px rgba(15, 23, 42, 0.28)", overflow: "auto" }}>
+          <ClientList currentRole={currentRole} currentUserId={currentUserId}
+            archive onRestore={setRestored} closeArchive={() => dialog.current?.close()} />
+        </dialog>
+      )}
+    </>
+  );
+}
+
+function ClientList({
+  currentRole, currentUserId, archive = false, restored, onRestore, openArchive, closeArchive,
+}: {
+  currentRole: UserRole | null;
+  currentUserId: string | null;
+  archive?: boolean;
+  restored?: Client | null;
+  onRestore?: (client: Client) => void;
+  openArchive?: () => void;
+  closeArchive?: () => void;
+}) {
+  const [loadError, setLoadError] = useState(false);
   const [clients, setClients] = useState<Client[]>([]);
   const [opiekunowie, setOpiekunowie] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -346,11 +393,13 @@ const filteredClients = [...clients].filter((client) => {
         else setOpiekunowie(result.data || []);
       });
       try {
-        const clientsResult = await fetchClients(caregiversRequest);
+        const clientsResult = await (archive ? fetchArchivedClients : fetchClients)(caregiversRequest);
         if (cancelled) return;
+        if (clientsResult.error) setLoadError(true);
         if (clientsResult.error) console.error("Błąd pobierania klientów:", clientsResult.error);
         else setClients(clientsResult.data || []);
       } catch (error) {
+        if (!cancelled) setLoadError(true);
         if (!cancelled) console.error("Błąd pobierania klientów:", error);
       } finally {
         if (!cancelled) setLoading(false);
@@ -361,16 +410,21 @@ const filteredClients = [...clients].filter((client) => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [archive]);
+
+  useEffect(() => {
+    if (restored) setClients(rows => [...rows.filter(row => row.id !== restored.id), restored]);
+  }, [restored]);
 
   function handleClientSaved(updatedClient: Client) {
     setClients((current) =>
       current.map((client) =>
         client.id === updatedClient.id ? updatedClient : client
-      ).filter(isCurrentClient)
+      ).filter(row => isCurrentClient(row) !== archive)
     );
 
-    setSelectedClient(updatedClient);
+    if (archive && isCurrentClient(updatedClient)) onRestore?.(updatedClient);
+    setSelectedClient(isCurrentClient(updatedClient) === archive ? null : updatedClient);
   }
   
   function handleClientCreated(newClient: Client) {
@@ -389,12 +443,25 @@ const filteredClients = [...clients].filter((client) => {
   
 return (
     <>
+      {archive ? (
+        <section style={headerStyle}>
+          <h1 style={titleStyle}>Archiwum klientów</h1>
+          <button style={secondaryButtonStyle} onClick={closeArchive}>Zamknij</button>
+        </section>
+      ) : (
       <section style={headerStyle}>
         <div>
           <p style={eyebrowStyle}>Moduł operacyjny</p>
           <h1 style={titleStyle}>Klienci</h1>
         </div>
 
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+          <button type="button" aria-haspopup="dialog" onClick={openArchive}
+            style={{ display: "flex", alignItems: "center", gap: 10, border: `1px solid ${colors.border}`,
+              borderRadius: radius.button, background: colors.card, color: colors.navy,
+              padding: "13px 16px", fontWeight: 800, cursor: "pointer" }}>
+            <Archive size={18} aria-hidden /> Archiwum
+          </button>
 {canCreateClient && (
   <button
     style={primaryButtonStyle}
@@ -403,11 +470,13 @@ return (
     Dodaj klienta
   </button>
 )}        
+        </div>
       </section>
 
+      )}
       <section style={cardStyle}>
         <div style={tableHeaderStyle}>
-          <h2 style={sectionTitleStyle}>Baza klientów</h2>
+          <h2 style={sectionTitleStyle}>{archive ? "Byli klienci" : "Baza klientów"}</h2>
           <span style={counterStyle}>
             {loading ? "Ładowanie..." : formatClientsCount(filteredClients.length)}
           </span>
@@ -436,7 +505,7 @@ return (
 <div style={compactFiltersRowStyle}>
   <span style={filtersLabelStyle}>Filtry:</span>
 
-  <AppSelect style={compactFilterStyle} value={statusFilter} options={STATUS_FILTER_OPTIONS} onChange={setStatusFilter} />
+  <AppSelect style={compactFilterStyle} value={statusFilter} options={statusFilterOptions(archive)} onChange={setStatusFilter} />
 
   <AppSelect
     style={compactFilterStyle}
@@ -460,6 +529,8 @@ return (
 
         {loading ? (
           <div style={emptyStateStyle}>Ładowanie danych...</div>
+        ) : loadError ? (
+          <p role="alert">Nie udało się pobrać klientów. Spróbuj ponownie.</p>
         ) : clients.length === 0 ? (
           <div style={emptyStateStyle}>Brak klientów do wyświetlenia</div>
         ) : filteredClients.length === 0 ? (
@@ -813,7 +884,7 @@ function ClientDrawer({
             <p style={drawerSubtitleStyle}>NIP: {client.nip || "—"}</p>
           </div>
 
-          <button style={closeButtonStyle} onClick={onClose}>
+          <button aria-label="Zamknij kartotekę" style={closeButtonStyle} onClick={onClose}>
             <X size={20} />
           </button>
         </div>
@@ -2076,6 +2147,7 @@ function Badge({
 }
 
 const headerStyle: React.CSSProperties = {
+  flexWrap: "wrap",
   display: "flex",
   alignItems: "flex-start",
   justifyContent: "space-between",
@@ -2559,3 +2631,4 @@ const documentDeleteButtonStyle: React.CSSProperties = {
   fontWeight: 800,
   cursor: "pointer",
 };
+

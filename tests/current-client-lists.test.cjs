@@ -32,6 +32,7 @@ function mockDatabase(results) {
     const call = { table, filters: [] }; calls.push(call);
     const chain = {
       select() { return chain; },
+      range(start, end) { call.range = [start, end]; return chain; },
       or(filter) { call.filters.push(filter); return chain; },
       gt() { return chain; },
       order() { return Promise.resolve(results.shift() || { data: [], error: null }); },
@@ -71,4 +72,33 @@ test("task client selectors and budget use the same status restriction", async (
     assert.equal(db.calls[0].table, "klienci");
     assert.equal(db.calls[0].filters[0], current.CURRENT_CLIENT_FILTER);
   }
+});
+
+test("archive excludes current clients even on legacy schemas", async () => {
+  const db = mockDatabase([
+    { data: null, error: { message: "adres_dzialalnosci does not exist" } },
+    { data: ["Aktywny", " Onboarding ", "Zawieszony", "Archiwalny", "Do zamknięcia", null]
+      .map((status_klienta,id) => ({ id, status_klienta, opiekun_id: null })), error: null },
+  ]);
+  const api = load("src/lib/clientService.ts", {
+    "@/lib/supabaseClient": { supabase: db.supabase },
+    "@/lib/currentClients": current,
+  });
+  const result = await api.fetchArchivedClients();
+  assert.equal(result.error, null);
+  assert.deepEqual(Array.from(result.data, row => row.id), [2,3,4,5]);
+  assert.equal(db.calls.length, 2);
+  for (const call of db.calls) assert.match(call.filters[0], /not.ilike.aktywny.*not.ilike.onboarding/);
+});
+
+test("archive reads beyond the first page without dropping the last client", async () => {
+  const rows = Array.from({length: 501}, (_, id) => ({id, status_klienta:"Archiwalny", opiekun_id:null}));
+  const db = mockDatabase([{data:rows.slice(0,500), error:null}, {data:rows.slice(500), error:null}]);
+  const api = load("src/lib/clientService.ts", {
+    "@/lib/supabaseClient": {supabase:db.supabase},
+    "@/lib/currentClients": current,
+  });
+  const result = await api.fetchArchivedClients();
+  assert.deepEqual(db.calls.map(call => call.range), [[0,499],[500,999]]);
+  assert.deepEqual(Array.from(result.data, row => row.id), rows.map(row => row.id));
 });

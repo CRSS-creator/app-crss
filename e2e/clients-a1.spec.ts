@@ -23,3 +23,54 @@ test('A1 detail window stays open outside the panel',async({page,login})=>{
   await assertDetailsStayOpen(page,'Szczegóły A1');
   await page.getByRole('button',{name:'Zamknij',exact:true}).click();await expect(page.getByText('Szczegóły A1',{exact:true})).toHaveCount(0);
 });
+
+test('archive preserves main filters and saves former client edits after reload', async ({page, login}) => {
+  await login();
+  await page.goto('/klienci');
+  const open = page.getByRole('button', {name:'Archiwum', exact:true});
+  await expect(page.getByRole('button', {name:'Dodaj klienta'})).toBeVisible();
+  await page.getByRole('searchbox').fill('Active');
+  await open.click();
+  const archive = page.getByRole('dialog', {name:'Archiwum klientów'});
+  await expect(archive).toBeVisible();
+  expect(await archive.evaluate(el => el.clientWidth / window.innerWidth)).toBeGreaterThan(0.95);
+  const former = archive.getByRole('row').filter({hasText:'Test Former Client'});
+  await expect(former).toBeVisible();
+  await expect(archive.getByText(/Test (Active|Onboarding) Client/)).toHaveCount(0);
+  await archive.getByRole('searchbox').fill('missing');
+  await expect(former).toHaveCount(0);
+  await archive.getByRole('searchbox').clear();
+  await former.getByRole('button', {name:'Szczegóły'}).click();
+  await archive.getByRole('button', {name:'Edytuj dane'}).click();
+  await archive.locator('aside input[value="Test Former Client"]').fill('Updated Former Client');
+  await archive.getByRole('button', {name:'Zapisz zmiany'}).click();
+  await expect(archive.getByRole('heading', {name:'Updated Former Client'})).toBeVisible();
+  await archive.getByRole('button', {name:'Zamknij kartotekę'}).click();
+  await archive.getByRole('button', {name:'Zamknij', exact:true}).click();
+  await expect(page.getByRole('searchbox')).toHaveValue('Active');
+  await page.reload();
+  await expect(page.getByText('Test Active Client')).toBeVisible();
+  await expect(page.getByText('Updated Former Client')).toHaveCount(0);
+  await open.click();
+  await expect(archive.getByText('Updated Former Client')).toBeVisible();
+});
+
+test('reactivating a former client moves the record back to the main list', async ({page, login}) => {
+  await login();
+  await page.goto('/klienci');
+  await page.getByRole('button', {name:'Archiwum', exact:true}).click();
+  const archive = page.getByRole('dialog', {name:'Archiwum klientów'});
+  const row = archive.getByRole('row').filter({hasText:'Test Former Client'});
+  await row.getByRole('button', {name:'Szczegóły'}).click();
+  const card = archive.locator('aside');
+  await card.getByRole('button', {name:'Edytuj dane'}).click();
+  await card.getByRole('button', {name:'Zawieszony', exact:true}).click();
+  await card.getByRole('button', {name:'Aktywny', exact:true}).click();
+  await card.getByRole('button', {name:'Zapisz zmiany'}).click();
+  await expect(card).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+  await archive.getByRole('button', {name:'Zamknij', exact:true}).click();
+  await expect(page.getByText('Test Former Client')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Test Former Client')).toBeVisible();
+});

@@ -43,7 +43,8 @@ import CfoCashflowPanel from "@/components/CfoCashflowPanel";
 import CfoDateField from "@/components/CfoDateField";
 import { AppDateInput, AppMonthInput } from "@/components/AppDateInputs";
 import * as cfoUi from "@/components/cfoStyles";
-import { cashflowTransactions, emptyCashflow, actualCostPayment, outstandingReceivables, type CashflowSnapshot } from "@/lib/cfoCashflow";
+import { fillFixedCosts, monthChecks } from "@/lib/cfoMonthChecks";
+import { OBLIGATION_TYPES, cashflowTransactions, emptyCashflow, actualCostPayment, outstandingReceivables, type CashflowSnapshot } from "@/lib/cfoCashflow";
 import { fetchCashflowSnapshot } from "@/lib/cfoCashflowService";
 
 type CfoTab = "dashboard" | "przychody" | "koszty" | "cashflow" | "zespol" | "klienci";
@@ -124,6 +125,7 @@ function CfoContent() {
   const [period, setPeriod] = useState(currentMonthInput());
   const [viewMode, setViewMode] = useState<CfoViewMode>("month");
   const [yearStarts, setYearStarts] = useState<Record<string, string>>({});
+  const [checksFailed, setChecksFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [revenueLines, setRevenueLines] = useState<CfoInvoiceLine[]>([]);
@@ -195,6 +197,7 @@ function CfoContent() {
         return month >= range.from.slice(0, 7) && month <= range.to.slice(0, 7);
       }) || [],
     };
+    setChecksFailed(Boolean(teamResult.error || employeeResult.error || cashflowResult.error));
     setAnalysis(analysisResult.data);
     const incomplete = analysisResult.error || revenueResult.error || costsResult.error || employeeResult.error;
     setAnalysisError(incomplete ? "Nie udało się pobrać kompletu danych do rentowności. Odśwież zakładkę." : null);
@@ -281,14 +284,8 @@ function CfoContent() {
         for (const member of teamMembers) {
           const source = previous.get(member.id);
           if (!source) continue;
-          next[member.id] = {
-            ...(current[member.id] || defaultEmployeeDraft(member, period)),
-            zespol: source.zespol, w_capacity: source.w_capacity,
-            wymiar_etatu: source.wymiar_etatu, podstawa: source.podstawa,
-            zus_pracodawcy: source.zus_pracodawcy, benefity: source.benefity,
-            premie: source.premie, szkolenia: source.szkolenia,
-            nieobecnosci_godziny: source.nieobecnosci_godziny, nadgodziny: source.nadgodziny,
-          };
+          const blank = defaultEmployeeDraft(member, period);
+          next[member.id] = fillFixedCosts(current[member.id] || blank, blank, source);
         }
         return next;
       });
@@ -312,6 +309,10 @@ function CfoContent() {
     setSaving(false);
     await loadData();
   }
+
+  const checks = !loading && !checksFailed && viewMode === "month" && activeTab === "dashboard"
+    ? monthChecks(period, employeeCosts, cashflow.costs, cashflow.obligations, OBLIGATION_TYPES) : null;
+  const missingTeam = checks ? teamMembers.filter(member => !checks.saved.has(member.id)) : [];
 
   return (
     <main className={typography.content} style={contentStyle}>
@@ -361,6 +362,27 @@ function CfoContent() {
       </nav>
 
       {loading ? <section style={panelStyle}>Ładowanie danych CFO...</section> : null}
+      {!loading && activeTab === "dashboard" && viewMode === "month" && checksFailed &&
+        <section role="alert" style={infoNoticeStyle}>Nie udało się sprawdzić braków. Odśwież CFO.</section>}
+      {checks && <section style={panelStyle} aria-label="Kontrola danych miesiąca">
+        <h2 style={panelTitleStyle}>Do sprawdzenia · {formatMonthField(period)}</h2>
+        <p>Kontrola zapisanych danych. Jeśli zobowiązanie nie występuje, zapisz 0 zł w Cash flow.</p>
+        {missingTeam.length > 0 && <p>
+          <button type="button" style={secondaryButtonStyle} onClick={() => setActiveTab("zespol")}>Zespół</button>{" "}
+          Brak zapisanego kosztu dla {missingTeam.length} osób ({missingTeam.map(teamMemberName).join(", ")}).
+        </p>}
+        {checks.pending.length > 0 && <p>
+          <button type="button" style={secondaryButtonStyle} onClick={() => setActiveTab("cashflow")}>Cash flow</button>{" "}
+          Brak wpisu lub daty płatności — {checks.pending.map(k => k.label).join(", ")}.
+        </p>}
+        {checks.undated.length > 0 && <details>
+          <summary style={{cursor:"pointer"}}>Dokumenty bez terminu i daty zapłaty ({checks.undated.length})</summary>
+          <ul>{checks.undated.map(c => <li key={c.id}>{c.kontrahent} · {c.numer_dokumentu || c.data_dokumentu || c.okres_start}</li>)}</ul>
+          <button type="button" style={secondaryButtonStyle} onClick={() => setActiveTab("cashflow")}>Uzupełnij w Cash flow</button>
+        </details>}
+        {!missingTeam.length && !checks.pending.length && !checks.undated.length &&
+          <p>Brak uwag do kosztów zespołu, zobowiązań i dat płatności sprawdzonych dokumentów.</p>}
+      </section>}
       {!loading && activeTab === "dashboard" ? renderDashboard(view, viewMode, period, revenueLines, costs, employeeCosts, bankTransactions, value => setYearStarts(current => ({ ...current, [period.slice(0, 4)]: value }))) : null}
       {!loading && activeTab === "przychody" ? <div style={sectionStackStyle}><CfoManualRevenues rows={(cashflow.manualRevenues || []).filter(row => row.okres >= view.range.from && row.okres <= view.range.to)} period={period} onUpdated={loadData} />{renderRevenueSection(view.revenueLines.filter(line => line.source_key !== MANUAL_REVENUE_SOURCE), changeRevenueCategory)}</div> : null}
       {!loading && activeTab === "koszty" ? renderCostSection(period, costs, cost => setCashflow(current => ({ ...current, costs: current.costs.map(row => row.id === cost.id ? cost : row) })), setCosts, manualCost, setManualCost, manualInterperiod, setManualInterperiod, expandedCostPeriods, setExpandedCostPeriods, addManualCost, importCostsFile, saving, costSearch, setCostSearch) : null}
@@ -770,8 +792,9 @@ function renderTeamSectionTable(
       <article style={panelStyle}>
         <div style={panelHeaderStyle}>
           <Users size={21} style={panelIconStyle} />
-          <h2 style={{ ...panelTitleStyle, flex: 1 }}>Koszty zespołu</h2><button type="button" style={secondaryButtonStyle} onClick={copyPreviousTeamCosts} disabled={saving || teamMembers.length === 0}>Kopiuj z poprzedniego miesiąca</button>
+          <h2 style={{ ...panelTitleStyle, flex: 1 }}>Koszty zespołu</h2><button type="button" style={secondaryButtonStyle} onClick={copyPreviousTeamCosts} disabled={saving || teamMembers.length === 0}>Uzupełnij puste wiersze z poprzedniego miesiąca</button>
         </div>
+        <p>Przeniesiesz podstawę, ZUS pracodawcy, benefity, zespół, etat i udział w dostępności. Sprawdź kwoty i wybierz „Zapisz zespół”. Premie, szkolenia, nieobecności i nadgodziny wpisz za bieżący miesiąc.</p>
         <div style={tableWrapperStyle}>
           <table style={tableStyle}>
             <thead>

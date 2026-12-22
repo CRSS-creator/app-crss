@@ -299,11 +299,12 @@
         "tests/owner-mfa.test.cjs"
       ],
       "manual": [
-        "MFA właściciela i pracownika, anulowanie, ponowna konfiguracja, historia. Tworzenie i blokowanie konta, role, płace i odmowa dostępu przez bezpośredni URL."
+        "MFA właściciela i pracownika, anulowanie, ponowna konfiguracja, historia. Archiwum Nieaktywni, blokowanie i przywracanie po otwarciu edycji, tworzenie konta, role, płace i odmowa dostępu przez bezpośredni URL."
       ],
       "browserTests": [
         "e2e/authentication.spec.ts",
-        "e2e/owner-mfa.spec.ts"
+        "e2e/owner-mfa.spec.ts",
+        "e2e/user-archive.spec.ts"
       ]
     },
     {

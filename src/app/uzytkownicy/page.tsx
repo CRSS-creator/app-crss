@@ -1,4 +1,6 @@
 "use client";
+import { UserArchiveButton, UserAccessButton } from "@/components/UserAccessPanel";
+import { useCurrentUserRole } from "@/hooks/useCurrentUserRole";
 import { useOwnerMfa } from "@/components/OwnerMfa";
 import NotificationDeliveryStatus from "@/components/NotificationDeliveryStatus";
 
@@ -198,7 +200,7 @@ function SettingsContent({ role }: { role: UserRole | null }) {
     const [templatesResult, clientsResult, usersResult, taxHistoryResult, a1Result] = await Promise.all([
       fetchRecurringTaskTemplates(),
       fetchClients(),
-      supabase.from("profiles").select("id, full_name, email, phone, role").order("full_name", { ascending: true }),
+      supabase.from("profiles").select("id, full_name, email, phone, role, aktywne").order("full_name", { ascending: true }),
       supabase.from("zobowiazania_wysylki_historia").select("*").order("created_at", { ascending: false }).limit(250),
       supabase.from("kadry_a1").select("klient_id"),
     ]);
@@ -633,6 +635,13 @@ function ClientPicker({ clients, selectedClients, suggestions, search, onSearch,
 
 function UsersTab({ owner, users, loading, onUserCreated, onUserUpdated }: { owner: boolean; users: UserProfile[]; loading: boolean; onUserCreated: (user: UserProfile) => void; onUserUpdated: (user: UserProfile) => void }) {
   const mfa = useOwnerMfa(owner, users);
+  const { userId: myId } = useCurrentUserRole();
+  const [archived, setArchived] = useState(false);
+  const [accessBusy, setAccessBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const inactive = users.filter(user => user.aktywne === false);
+  const visibleUsers = archived ? inactive : users.filter(user => user.aktywne !== false);
+  const columns = (owner ? 7 : 6) - Number(archived);
   const userRoles = owner ? ROLE_OPTIONS : ROLE_OPTIONS.filter(option => option.value !== "owner");
   const [newUser, setNewUser] = useState<NewUserDraft>(emptyNewUserDraft);
   const [creatingUser, setCreatingUser] = useState(false);
@@ -717,7 +726,54 @@ function UsersTab({ owner, users, loading, onUserCreated, onUserUpdated }: { own
     setEditedRole("accountant");
   }
 
+  const busy = accessBusy || savingUserId !== null;
+  const edited = users.find(user => user.id === editingUserId);
+  const dirty = edited && (editedFullName !== (edited.full_name || "") ||
+    editedEmail !== (edited.email || "") || editedPhone !== (edited.phone || "") ||
+    editedRole !== (edited.role || "accountant"));
+
+  function switchList() {
+    if (dirty && !confirm("Odrzucić niezapisane zmiany profilu?")) return;
+    cancelEditingUser();
+    setNotice("");
+    setArchived(current => !current);
+  }
+
+  async function changeAccess(user: UserProfile) {
+    if (busy || user.id === myId || user.id !== editingUserId) return;
+    if (dirty) return alert("Najpierw zapisz zmiany profilu lub anuluj edycję i otwórz ją ponownie.");
+    const restore = user.aktywne === false;
+    const label = profileName(user);
+    if (!confirm(restore ? `Przywrócić dostęp użytkownikowi ${label}?`
+      : `Zablokować dostęp użytkownikowi ${label}? Historia czynności pozostanie zachowana.`)) return;
+    setAccessBusy(true);
+    setNotice("");
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) return alert("Sesja wygasła. Zaloguj się ponownie.");
+      const response = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
+        body: JSON.stringify({ userId: user.id, action: restore ? "activate" : "deactivate" }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.user?.id !== user.id || result.user.aktywne !== restore) {
+        alert(result?.error || "Nie potwierdzono zmiany dostępu. Odśwież listę i sprawdź status.");
+        return;
+      }
+      onUserUpdated(result.user);
+      cancelEditingUser();
+      setNotice(restore ? `Przywrócono dostęp. ${label} jest na liście aktywnych.`
+        : `Zablokowano dostęp. ${label} jest na liście nieaktywnych.`);
+    } catch {
+      alert("Nie udało się potwierdzić zmiany. Sprawdź połączenie i odśwież listę.");
+    } finally {
+      setAccessBusy(false);
+    }
+  }
+
   async function saveUser(user: UserProfile) {
+    if (busy) return;
     const fullName = editedFullName.trim().replace(/\s+/g, " ");
     const email = editedEmail.trim().toLowerCase();
     if (!fullName) return alert("Wpisz imię i nazwisko użytkownika.");
@@ -750,19 +806,28 @@ function UsersTab({ owner, users, loading, onUserCreated, onUserUpdated }: { own
 
   return (
     <section style={panelStyle}>
-      <div style={panelHeaderStyle}><div><h2 style={sectionTitleStyle}>Użytkownicy</h2><p style={hintStyle}>Lista osób z dostępem do aplikacji oraz ich role.</p></div></div>
-      <div style={userCreateFormStyle}>
+      <div style={panelHeaderStyle}>
+        <div>
+          <h2 style={sectionTitleStyle}>{archived ? "Nieaktywni użytkownicy" : "Użytkownicy"}</h2>
+          <p style={hintStyle}>{archived ? "Konta z zablokowanym dostępem. Aby przywrócić dostęp, wybierz „Edytuj”." : "Lista osób z dostępem do aplikacji oraz ich role."}</p>
+        </div>
+        <UserArchiveButton archived={archived} count={inactive.length} disabled={loading || busy || creatingUser} onSwitch={switchList} />
+      </div>
+      {notice && <p role="status" style={{ color: colors.navy, marginBottom: 14 }}>{notice}</p>}
+      {!archived && <div style={userCreateFormStyle}>
         <Field label="Imię i nazwisko"><input style={inputStyle} value={newUser.fullName} onChange={(event) => setNewUser((current) => ({ ...current, fullName: event.target.value }))} placeholder="np. Anna Kowalska" /></Field>
         <Field label="Email"><input style={inputStyle} type="email" value={newUser.email} onChange={(event) => setNewUser((current) => ({ ...current, email: event.target.value }))} placeholder="adres@email.pl" /></Field>
         <Field label="Telefon opiekuna (opcjonalnie)"><input style={inputStyle} type="tel" maxLength={40} value={newUser.phone} onChange={(event) => setNewUser((current) => ({ ...current, phone: event.target.value }))} placeholder="np. +48 600 123 456" /></Field>
         <Field label="Rola"><AppSelect style={inputStyle} value={newUser.role} options={userRoles} onChange={(value) => setNewUser((current) => ({ ...current, role: value }))} /></Field>
         <button style={primaryButtonStyle} type="button" disabled={creatingUser} onClick={createUser}>{creatingUser ? "Dodawanie..." : "Dodaj i wyślij zaproszenie"}</button>
-      </div>
+      </div>}
       <div style={tableShellStyle}>
         <table style={tableStyle}>
-          <thead><tr><Th>Użytkownik</Th><Th>Email</Th><Th>Telefon opiekuna</Th><Th>Rola</Th><Th>Hasło</Th>{owner && <Th>MFA</Th>}<th style={thStyle} data-user-actions-header="true">Akcje</th></tr></thead>
+          <thead><tr><Th>Użytkownik</Th><Th>Email</Th><Th>Telefon opiekuna</Th><Th>Rola</Th>{!archived && <Th>Hasło</Th>}{owner && <Th>MFA</Th>}<Th>Akcje</Th></tr></thead>
           <tbody>
-            {loading ? <tr><Td colSpan={owner ? 7 : 6}>Ładowanie użytkowników...</Td></tr> : users.map((user) => <tr key={user.id} style={rowStyle}>
+            {loading ? <tr><Td colSpan={columns}>Ładowanie użytkowników...</Td></tr> : visibleUsers.length === 0 ? (
+              <tr><Td colSpan={columns}>{archived ? "Brak nieaktywnych użytkowników." : "Brak aktywnych użytkowników."}</Td></tr>
+            ) : visibleUsers.map((user) => <tr key={user.id} style={rowStyle}>
               <Td strong>
                 {editingUserId === user.id ? (
                   <input
@@ -773,7 +838,7 @@ function UsersTab({ owner, users, loading, onUserCreated, onUserUpdated }: { own
                     onChange={(event) => setEditedFullName(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") void saveUser(user);
-                      if (event.key === "Escape") cancelEditingUser();
+                      if (!busy && event.key === "Escape") cancelEditingUser();
                     }}
                   />
                 ) : (
@@ -790,7 +855,7 @@ function UsersTab({ owner, users, loading, onUserCreated, onUserUpdated }: { own
                     onChange={(event) => setEditedEmail(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") void saveUser(user);
-                      if (event.key === "Escape") cancelEditingUser();
+                      if (!busy && event.key === "Escape") cancelEditingUser();
                     }}
                   />
                 ) : (
@@ -809,22 +874,23 @@ function UsersTab({ owner, users, loading, onUserCreated, onUserUpdated }: { own
                     onChange={(event) => setEditedPhone(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") void saveUser(user);
-                      if (event.key === "Escape") cancelEditingUser();
+                      if (!busy && event.key === "Escape") cancelEditingUser();
                     }}
                   />
                 ) : (user.phone || "Brak — numer biura")}
               </Td>
               <Td>{editingUserId === user.id ? <AppSelect style={roleSelectStyle} value={editedRole} options={userRoles} onChange={setEditedRole} /> : roleLabel(user.role)}</Td>
-              <Td><button style={secondaryButtonStyle} type="button" disabled={resettingUserId === user.id} onClick={() => resetPassword(user)}>{resettingUserId === user.id ? "Wysyłanie..." : "Wyślij link"}</button></Td>
+              {!archived && <Td><button style={secondaryButtonStyle} type="button" disabled={resettingUserId === user.id} onClick={() => resetPassword(user)}>{resettingUserId === user.id ? "Wysyłanie..." : "Wyślij link"}</button></Td>}
               {owner && <Td>{mfa.cell(user)}</Td>}
-              <td data-user-actions-cell="true" style={tdStyle}>
+              <td style={tdStyle}>
                 {editingUserId === user.id ? (
                   <div style={userActionsStyle}>
-                    <button style={compactSaveButtonStyle} type="button" disabled={savingUserId === user.id} onClick={() => void saveUser(user)}>{savingUserId === user.id ? "Zapisywanie..." : "Zapisz"}</button>
-                    <button style={compactCancelButtonStyle} type="button" disabled={savingUserId === user.id} onClick={cancelEditingUser}>Anuluj</button>
+                    <button style={compactSaveButtonStyle} type="button" disabled={busy} onClick={() => void saveUser(user)}>{savingUserId === user.id ? "Zapisywanie..." : "Zapisz"}</button>
+                    <button style={compactCancelButtonStyle} type="button" disabled={busy} onClick={cancelEditingUser}>Anuluj</button>
+                    {myId && myId !== user.id && <UserAccessButton restore={archived} disabled={busy} onClick={() => void changeAccess(user)} />}
                   </div>
                 ) : (
-                  (owner || user.role !== "owner") && <button style={secondaryButtonStyle} type="button" onClick={() => startEditingUser(user)}>Edytuj</button>
+                  (owner || user.role !== "owner") && <button style={secondaryButtonStyle} type="button" disabled={busy} onClick={() => { if (!dirty || confirm("Odrzucić niezapisane zmiany profilu?")) startEditingUser(user); }}>Edytuj</button>
                 )}
               </td>
             </tr>)}
@@ -959,6 +1025,6 @@ const actionsStyle: CSSProperties = { display: "flex", gap: "8px", flexWrap: "wr
 const roleSelectStyle: CSSProperties = { ...inputStyle, maxWidth: "210px" };
 const userNameInputStyle: CSSProperties = { ...inputStyle, minWidth: "210px", maxWidth: "270px", minHeight: "38px", padding: "8px 10px" };
 const userEmailInputStyle: CSSProperties = { ...inputStyle, minWidth: "230px", maxWidth: "310px", minHeight: "38px", padding: "8px 10px" };
-const userActionsStyle: CSSProperties = { display: "flex", alignItems: "center", gap: "7px", whiteSpace: "nowrap" };
+const userActionsStyle: CSSProperties = { display: "grid", gridTemplateColumns: "1fr 1fr", alignItems: "center", gap: "7px", whiteSpace: "nowrap" };
 const compactSaveButtonStyle: CSSProperties = { ...primaryButtonStyle, minHeight: "38px", padding: "8px 11px" };
 const compactCancelButtonStyle: CSSProperties = { ...secondaryButtonStyle, minHeight: "38px", padding: "8px 11px" };

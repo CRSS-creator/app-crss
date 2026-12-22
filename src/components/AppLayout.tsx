@@ -7,7 +7,6 @@ import { colors, radius } from "@/app/design";
 import { useCurrentUserRole } from "@/hooks/useCurrentUserRole";
 import { canAccessModule, type AppModule } from "@/lib/permissions";
 import { createDueNotifications, fetchUnreadNotifications, fetchUnreadNotificationsCount, type AppNotification } from "@/lib/notificationService";
-import UserAccessPanel from "@/components/UserAccessPanel";
 import ContractRegisterSplitWidget from "@/components/ContractRegisterSplitWidget";
 import CrmDetailsLayoutFixWidget from "@/components/CrmDetailsLayoutFixWidget";
 import RodoRegisterPrintWidget from "@/components/RodoRegisterPrintWidget";
@@ -249,7 +248,6 @@ export default function AppLayout({ children, activePage }: AppLayoutProps) {
         {activePage === "crm" && <CrmDetailsLayoutFixWidget />}
         {activePage === "umowy" && <ContractRegisterSplitWidget />}
         {activePage === "rodo" && <RodoRegisterPrintWidget />}
-        {activePage === "uzytkownicy" && (role === "owner" || role === "admin") && <UserAccessPanel />}
       </section>
     </main>
   );

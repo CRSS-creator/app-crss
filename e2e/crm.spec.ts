@@ -1,4 +1,11 @@
 import { test, expect } from './fixtures';
+
+test('legacy offer links no longer serve a public offer', async ({ request }) => {
+  const response = await request.get('/oferta/old-offer', { maxRedirects: 0 });
+  if (response.status() === 404) return;
+  expect(response.status()).toBe(307);
+  expect(new URL(response.headers().location, response.url()).pathname).toBe('/login');
+});
 const mrr=(page:import('@playwright/test').Page)=>page.getByText('Szacowany MRR',{exact:true}).locator('..').locator('strong');
 
 test('old MRR remains visible; creating and editing an opportunity persists after reload',async({page,login})=>{

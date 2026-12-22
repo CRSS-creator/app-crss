@@ -165,7 +165,8 @@
         "crm"
       ],
       "tests": [
-        "tests/crm-regression.test.cjs"
+        "tests/crm-regression.test.cjs",
+        "tests/crm-offer-storage.test.cjs"
       ],
       "manual": [
         "Dodanie szansy, przeciąganie etapów, edycja MRR, notatki, zadania i załączniki."

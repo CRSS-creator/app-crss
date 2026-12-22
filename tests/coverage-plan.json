@@ -295,13 +295,15 @@
       ],
       "tests": [
         "tests/authorization-regression.test.cjs",
-        "tests/access-navigation.test.cjs"
+        "tests/access-navigation.test.cjs",
+        "tests/owner-mfa.test.cjs"
       ],
       "manual": [
-        "Tworzenie i blokowanie konta, role, płace i odmowa dostępu przez bezpośredni URL."
+        "MFA właściciela i pracownika, anulowanie, ponowna konfiguracja, historia. Tworzenie i blokowanie konta, role, płace i odmowa dostępu przez bezpośredni URL."
       ],
       "browserTests": [
-        "e2e/authentication.spec.ts"
+        "e2e/authentication.spec.ts",
+        "e2e/owner-mfa.spec.ts"
       ]
     },
     {

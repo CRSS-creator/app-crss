@@ -1,4 +1,5 @@
 "use client";
+import { useOwnerMfa } from "@/components/OwnerMfa";
 import NotificationDeliveryStatus from "@/components/NotificationDeliveryStatus";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from "react";
@@ -338,6 +339,7 @@ function SettingsContent({ role }: { role: UserRole | null }) {
         <TaxHistoryTab entries={taxHistory} loading={loading} />
       ) : canManageUsers ? (
         <UsersTab
+          owner={role === "owner"}
           users={users}
           loading={loading}
           onUserCreated={(user) => setUsers((current) => [user, ...current])}
@@ -629,7 +631,9 @@ function ClientPicker({ clients, selectedClients, suggestions, search, onSearch,
   );
 }
 
-function UsersTab({ users, loading, onUserCreated, onUserUpdated }: { users: UserProfile[]; loading: boolean; onUserCreated: (user: UserProfile) => void; onUserUpdated: (user: UserProfile) => void }) {
+function UsersTab({ owner, users, loading, onUserCreated, onUserUpdated }: { owner: boolean; users: UserProfile[]; loading: boolean; onUserCreated: (user: UserProfile) => void; onUserUpdated: (user: UserProfile) => void }) {
+  const mfa = useOwnerMfa(owner, users);
+  const userRoles = owner ? ROLE_OPTIONS : ROLE_OPTIONS.filter(option => option.value !== "owner");
   const [newUser, setNewUser] = useState<NewUserDraft>(emptyNewUserDraft);
   const [creatingUser, setCreatingUser] = useState(false);
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
@@ -751,14 +755,14 @@ function UsersTab({ users, loading, onUserCreated, onUserUpdated }: { users: Use
         <Field label="Imię i nazwisko"><input style={inputStyle} value={newUser.fullName} onChange={(event) => setNewUser((current) => ({ ...current, fullName: event.target.value }))} placeholder="np. Anna Kowalska" /></Field>
         <Field label="Email"><input style={inputStyle} type="email" value={newUser.email} onChange={(event) => setNewUser((current) => ({ ...current, email: event.target.value }))} placeholder="adres@email.pl" /></Field>
         <Field label="Telefon opiekuna (opcjonalnie)"><input style={inputStyle} type="tel" maxLength={40} value={newUser.phone} onChange={(event) => setNewUser((current) => ({ ...current, phone: event.target.value }))} placeholder="np. +48 600 123 456" /></Field>
-        <Field label="Rola"><AppSelect style={inputStyle} value={newUser.role} options={ROLE_OPTIONS} onChange={(value) => setNewUser((current) => ({ ...current, role: value }))} /></Field>
+        <Field label="Rola"><AppSelect style={inputStyle} value={newUser.role} options={userRoles} onChange={(value) => setNewUser((current) => ({ ...current, role: value }))} /></Field>
         <button style={primaryButtonStyle} type="button" disabled={creatingUser} onClick={createUser}>{creatingUser ? "Dodawanie..." : "Dodaj i wyślij zaproszenie"}</button>
       </div>
       <div style={tableShellStyle}>
         <table style={tableStyle}>
-          <thead><tr><Th>Użytkownik</Th><Th>Email</Th><Th>Telefon opiekuna</Th><Th>Rola</Th><Th>Hasło</Th><th style={thStyle} data-user-actions-header="true">Akcje</th></tr></thead>
+          <thead><tr><Th>Użytkownik</Th><Th>Email</Th><Th>Telefon opiekuna</Th><Th>Rola</Th><Th>Hasło</Th>{owner && <Th>MFA</Th>}<th style={thStyle} data-user-actions-header="true">Akcje</th></tr></thead>
           <tbody>
-            {loading ? <tr><Td colSpan={6}>Ładowanie użytkowników...</Td></tr> : users.map((user) => <tr key={user.id} style={rowStyle}>
+            {loading ? <tr><Td colSpan={owner ? 7 : 6}>Ładowanie użytkowników...</Td></tr> : users.map((user) => <tr key={user.id} style={rowStyle}>
               <Td strong>
                 {editingUserId === user.id ? (
                   <input
@@ -810,8 +814,9 @@ function UsersTab({ users, loading, onUserCreated, onUserUpdated }: { users: Use
                   />
                 ) : (user.phone || "Brak — numer biura")}
               </Td>
-              <Td>{editingUserId === user.id ? <AppSelect style={roleSelectStyle} value={editedRole} options={ROLE_OPTIONS} onChange={setEditedRole} /> : roleLabel(user.role)}</Td>
+              <Td>{editingUserId === user.id ? <AppSelect style={roleSelectStyle} value={editedRole} options={userRoles} onChange={setEditedRole} /> : roleLabel(user.role)}</Td>
               <Td><button style={secondaryButtonStyle} type="button" disabled={resettingUserId === user.id} onClick={() => resetPassword(user)}>{resettingUserId === user.id ? "Wysyłanie..." : "Wyślij link"}</button></Td>
+              {owner && <Td>{mfa.cell(user)}</Td>}
               <td data-user-actions-cell="true" style={tdStyle}>
                 {editingUserId === user.id ? (
                   <div style={userActionsStyle}>
@@ -819,13 +824,14 @@ function UsersTab({ users, loading, onUserCreated, onUserUpdated }: { users: Use
                     <button style={compactCancelButtonStyle} type="button" disabled={savingUserId === user.id} onClick={cancelEditingUser}>Anuluj</button>
                   </div>
                 ) : (
-                  <button style={secondaryButtonStyle} type="button" onClick={() => startEditingUser(user)}>Edytuj</button>
+                  (owner || user.role !== "owner") && <button style={secondaryButtonStyle} type="button" onClick={() => startEditingUser(user)}>Edytuj</button>
                 )}
               </td>
             </tr>)}
           </tbody>
         </table>
       </div>
+      {mfa.controls}
     </section>
   );
 }

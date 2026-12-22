@@ -28,7 +28,7 @@ function isValidPhone(phone: unknown) {
 }
 
 type AuthorizedAdminResult =
-  | { admin: SupabaseClient; requesterId: string; error: null }
+  | { admin: SupabaseClient; requesterId: string; isOwner: boolean; error: null }
   | { admin: null; requesterId: null; error: NextResponse };
 
 async function getAuthorizedAdmin(request: NextRequest): Promise<AuthorizedAdminResult> {
@@ -71,7 +71,7 @@ async function getAuthorizedAdmin(request: NextRequest): Promise<AuthorizedAdmin
     return { admin: null, requesterId: null, error: NextResponse.json({ error: "Brak uprawnień do zarządzania użytkownikami." }, { status: 403 }) };
   }
 
-  return { admin, requesterId, error: null };
+  return { admin, requesterId, isOwner: requesterProfile.role === "owner", error: null };
 }
 
 async function fetchUserProfile(admin: SupabaseClient, userId: string) {
@@ -101,6 +101,10 @@ export async function POST(request: NextRequest) {
   const fullName = payload.fullName?.trim();
   const email = payload.email?.trim().toLowerCase();
   const role = ALLOWED_USER_ROLES.has(payload.role || "") ? payload.role as string : "accountant";
+
+  if (role === "owner" && !auth.isOwner) {
+    return NextResponse.json({ error: "Tylko właściciel może nadać rolę owner." }, { status: 403 });
+  }
 
   if (!isValidPhone(payload.phone)) {
     return NextResponse.json({ error: "Wpisz prawidłowy numer telefonu (7–15 cyfr) albo pozostaw pole puste." }, { status: 400 });
@@ -237,6 +241,9 @@ export async function PATCH(request: NextRequest) {
     }
 
     const previousProfile = await fetchUserProfile(admin, userId);
+    if (!auth.isOwner && (!previousProfile || previousProfile.role === "owner" || role === "owner")) {
+      return NextResponse.json({ error: "Tylko właściciel może zarządzać rolą i profilem owner." }, { status: 403 });
+    }
     const { error: updateAuthError } = await admin.auth.admin.updateUserById(userId, {
       email,
       email_confirm: Boolean(existingUser.user.email_confirmed_at),

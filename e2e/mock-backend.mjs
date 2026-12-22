@@ -2,7 +2,7 @@ import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 
 const host='127.0.0.1', port=54329;
-export const roles=['owner','manager','accountant','handlowiec'];
+export const roles=['owner','manager','accountant','handlowiec','admin'];
 const ids=Object.fromEntries(roles.map((role,i)=>[role,`00000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`]));
 const profile=role=>({id:ids[role],role,aktywne:true,full_name:`Test ${role}`,email:`${role}@example.test`});
 const date='2026-11-30T12:00:00Z';
@@ -76,6 +76,21 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='POST'){state.files.set(storagePath,bytes);json(res,{Key:storagePath});return;}
     if(req.method==='GET'){res.writeHead(200,{'content-type':'application/pdf'});res.end(state.files.get(storagePath)||Buffer.from('%PDF-test-content'));return;}
     if(req.method==='DELETE'){for(const key of body.prefixes||[])state.files.delete(key);json(res,[]);return;}
+  }
+  if(path==='/rest/v1/rpc/crss_owner_mfa'){
+    if(roleFor(req)!=='owner'){json(res,{message:'Forbidden'},403);return;}
+    if(body.op==='status'){
+      const accounts=Object.fromEntries(roles.map(role=>[ids[role],{
+        registered:role==='owner'||(role==='accountant'&&!state.resetDone)?date:null,
+        canReset:role==='accountant'&&!state.resetDone,active:true
+      }]));
+      json(res,{accounts,history:state.resetDone?[{completed_at:date,actor_id:ids.owner,target_id:ids.accountant}]:[]});return;
+    }
+    if(body.op==='begin'&&body.target===ids.accountant){json(res,{ticket:'fixture'});return;}
+    if(body.op==='confirm'&&body.ticket==='fixture'&&body.target===ids.accountant){
+      state.resetDone=true;json(res,{reset:true});return;
+    }
+    json(res,{message:'Forbidden'},403);return;
   }
   if(path==='/rest/v1/rpc/crss_login_step'){json(res,state.step || 'ok');return;}
   if(path==='/__test/step'&&req.method==='POST'){state.step=body.step;json(res,{ok:true});return;}

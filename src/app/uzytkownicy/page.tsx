@@ -76,7 +76,7 @@ type VatUeMode = typeof VAT_UE_OPTIONS[number]["value"];
 type PayrollMode = typeof PAYROLL_OPTIONS[number]["value"];
 type FrequencyMode = typeof FREQUENCY_OPTIONS[number]["value"];
 type UserProfile = ProfileSummary & { id: string; role: string | null; phone: string | null };
-type NewUserDraft = { fullName: string; email: string; phone: string; role: string; password: string };
+type NewUserDraft = { fullName: string; email: string; phone: string; role: string };
 type ClientRow = {
   id: string;
   nazwa: string | null;
@@ -149,7 +149,6 @@ const emptyNewUserDraft: NewUserDraft = {
   email: "",
   phone: "",
   role: "accountant",
-  password: "",
 };
 
 export default function SettingsPage() {
@@ -644,7 +643,6 @@ function UsersTab({ users, loading, onUserCreated, onUserUpdated }: { users: Use
   async function createUser() {
     if (!newUser.fullName.trim()) return alert("Wpisz imię i nazwisko użytkownika.");
     if (!newUser.email.trim()) return alert("Wpisz email użytkownika.");
-    if (!newUser.password.trim()) return alert("Wygeneruj albo wpisz hasło tymczasowe.");
 
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData.session?.access_token;
@@ -668,12 +666,13 @@ function UsersTab({ users, loading, onUserCreated, onUserUpdated }: { users: Use
     }
 
     onUserCreated(result.user as UserProfile);
+    alert(result.linkSent ? "Wysłano zaproszenie ważne przez 24 godziny." : "Konto utworzono, ale nie potwierdzono wysyłki. Użyj przycisku „Wyślij link” przy koncie.");
     setNewUser(emptyNewUserDraft);
   }
 
   async function resetPassword(user: UserProfile) {
     if (!user.email) return alert("Ten użytkownik nie ma adresu email.");
-    if (!confirm(`Zresetować hasło użytkownika ${profileName(user)}?`)) return;
+    if (!confirm(`Wysłać link do ustawienia hasła na adres ${user.email}?`)) return;
 
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData.session?.access_token;
@@ -686,15 +685,16 @@ function UsersTab({ users, loading, onUserCreated, onUserUpdated }: { users: Use
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ userId: user.id }),
+      body: JSON.stringify({ userId: user.id, action: "reset_password" }),
     });
     const result = await response.json().catch(() => null);
     setResettingUserId(null);
 
     if (!response.ok) {
-      alert(result?.error || "Nie udało się zresetować hasła.");
+      alert(result?.error || "Nie udało się wysłać linku.");
       return;
     }
+    alert("Przekazano link do wysyłki.");
   }
 
   function startEditingUser(user: UserProfile) {
@@ -752,9 +752,7 @@ function UsersTab({ users, loading, onUserCreated, onUserUpdated }: { users: Use
         <Field label="Email"><input style={inputStyle} type="email" value={newUser.email} onChange={(event) => setNewUser((current) => ({ ...current, email: event.target.value }))} placeholder="adres@email.pl" /></Field>
         <Field label="Telefon opiekuna (opcjonalnie)"><input style={inputStyle} type="tel" maxLength={40} value={newUser.phone} onChange={(event) => setNewUser((current) => ({ ...current, phone: event.target.value }))} placeholder="np. +48 600 123 456" /></Field>
         <Field label="Rola"><AppSelect style={inputStyle} value={newUser.role} options={ROLE_OPTIONS} onChange={(value) => setNewUser((current) => ({ ...current, role: value }))} /></Field>
-        <Field label="Hasło jednorazowe"><input style={inputStyle} value={newUser.password} onChange={(event) => setNewUser((current) => ({ ...current, password: event.target.value }))} placeholder="Wygeneruj hasło" /></Field>
-        <button style={secondaryButtonStyle} type="button" onClick={() => setNewUser((current) => ({ ...current, password: generateTemporaryPassword() }))}>Generuj hasło</button>
-        <button style={primaryButtonStyle} type="button" disabled={creatingUser} onClick={createUser}>{creatingUser ? "Dodawanie..." : "Dodaj użytkownika"}</button>
+        <button style={primaryButtonStyle} type="button" disabled={creatingUser} onClick={createUser}>{creatingUser ? "Dodawanie..." : "Dodaj i wyślij zaproszenie"}</button>
       </div>
       <div style={tableShellStyle}>
         <table style={tableStyle}>
@@ -813,7 +811,7 @@ function UsersTab({ users, loading, onUserCreated, onUserUpdated }: { users: Use
                 ) : (user.phone || "Brak — numer biura")}
               </Td>
               <Td>{editingUserId === user.id ? <AppSelect style={roleSelectStyle} value={editedRole} options={ROLE_OPTIONS} onChange={setEditedRole} /> : roleLabel(user.role)}</Td>
-              <Td><button style={secondaryButtonStyle} type="button" disabled={resettingUserId === user.id} onClick={() => resetPassword(user)}>{resettingUserId === user.id ? "Reset..." : "Reset hasła"}</button></Td>
+              <Td><button style={secondaryButtonStyle} type="button" disabled={resettingUserId === user.id} onClick={() => resetPassword(user)}>{resettingUserId === user.id ? "Wysyłanie..." : "Wyślij link"}</button></Td>
               <td data-user-actions-cell="true" style={tdStyle}>
                 {editingUserId === user.id ? (
                   <div style={userActionsStyle}>
@@ -860,13 +858,6 @@ function templateMatchesClientSearch(template: RecurringTask, clients: ClientRow
     .filter((client) => [client.nazwa, client.nip].filter(Boolean).join(" ").toLowerCase().includes(query))
     .some((client) => recurringTaskMatchesClient(template, client));
 }
-function generateTemporaryPassword() {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
-  const values = new Uint32Array(16);
-  crypto.getRandomValues(values);
-  return Array.from(values, (value) => alphabet[value % alphabet.length]).join("");
-}
-
 function formatDateTime(value: string) {
   return new Intl.DateTimeFormat("pl-PL", {
     day: "2-digit",

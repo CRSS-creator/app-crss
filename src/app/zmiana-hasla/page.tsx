@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
-import { getUserLandingPage } from "@/lib/userLandingPage";
 import { colors, radius, shadow } from "@/app/design";
 
 export default function PasswordChangePage() {
@@ -23,8 +22,8 @@ export default function PasswordChangePage() {
     event.preventDefault();
     setError("");
 
-    if (password.length < 8) {
-      setError("Nowe hasło musi mieć co najmniej 8 znaków.");
+    if (Array.from(password).length < 12) {
+      setError("Nowe hasło musi mieć co najmniej 12 znaków.");
       return;
     }
 
@@ -57,8 +56,8 @@ export default function PasswordChangePage() {
       return;
     }
 
-    await supabase.auth.refreshSession();
-    router.push(getUserLandingPage(sessionData.session?.user.id));
+    await supabase.auth.signOut({ scope: "local" });
+    router.replace("/login");
   }
 
   return (
@@ -66,7 +65,7 @@ export default function PasswordChangePage() {
       <section style={cardStyle}>
         <p style={eyebrowStyle}>Aplikacja CRSS</p>
         <h1 style={titleStyle}>Ustaw nowe hasło</h1>
-        <p style={subtitleStyle}>Logujesz się hasłem tymczasowym. Dla bezpieczeństwa ustaw teraz własne hasło do aplikacji.</p>
+        <p style={subtitleStyle}>Ustaw własne hasło z co najmniej 12 znaków. Po zapisaniu zaloguj się ponownie.</p>
 
         <form onSubmit={savePassword} style={formStyle}>
           <input

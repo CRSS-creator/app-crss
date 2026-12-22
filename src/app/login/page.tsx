@@ -53,7 +53,12 @@ export default function LoginPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: targetEmail }),
-    });
+    }).catch(() => null);
+    if (!response) {
+      setResetLoading(false);
+      setResetError("Brak połączenia. Spróbuj ponownie.");
+      return;
+    }
     const result = await response.json().catch(() => null);
     setResetLoading(false);
 
@@ -64,7 +69,7 @@ export default function LoginPage() {
 
     setResetMessage(
       result?.message ||
-        "Jeżeli konto istnieje i jest aktywne, wysłaliśmy hasło tymczasowe na podany adres email."
+        "Jeżeli konto istnieje i jest aktywne, otrzymasz link do ustawienia hasła."
     );
   }
 
@@ -100,7 +105,7 @@ export default function LoginPage() {
 
         <p style={subheadingStyle}>
           {resetMode
-            ? "Podaj adres email. Wyślemy hasło tymczasowe i poprosimy o ustawienie własnego po zalogowaniu."
+            ? "Podaj adres email. Wyślemy jednorazowy link do ustawienia nowego hasła. Link będzie ważny przez 30 minut."
             : "Zaloguj się do panelu zarządczego CRSS"}
         </p>
 
@@ -127,7 +132,7 @@ export default function LoginPage() {
               onMouseEnter={() => setButtonHover(true)}
               onMouseLeave={() => setButtonHover(false)}
             >
-              {resetLoading ? "Wysyłanie..." : "Wyślij hasło tymczasowe"}
+              {resetLoading ? "Wysyłanie..." : "Wyślij link"}
             </button>
           </form>
         ) : (

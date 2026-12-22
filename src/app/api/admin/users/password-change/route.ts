@@ -25,9 +25,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Nieprawidłowe dane zmiany hasła." }, { status: 400 });
   }
 
-  const password = payload.password?.trim();
-  if (!password || password.length < 8) {
-    return NextResponse.json({ error: "Nowe hasło musi mieć co najmniej 8 znaków." }, { status: 400 });
+  const password = payload?.password;
+  if (typeof password !== "string" || Array.from(password).length < 12 || Buffer.byteLength(password) > 72) {
+    return NextResponse.json({ error: "Nowe hasło musi mieć co najmniej 12 znaków i maksymalnie 72 bajty." }, { status: 400 });
   }
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {

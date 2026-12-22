@@ -6,15 +6,17 @@
       "routes": [
         "login",
         "zmiana-hasla",
+        "ustaw-haslo",
         "/"
       ],
       "tests": [
         "tests/login-regression.test.cjs",
+        "tests/password-links.test.cjs",
         "tests/authorization-regression.test.cjs",
         "tests/access-guard-ui.test.cjs"
       ],
       "manual": [
-        "Logowanie, reset hasła i wymuszona zmiana hasła w przeglądarce; wygaśnięcie sesji."
+        "Aktywacja i reset z linku, powtórne otwarcie, logowanie i wymuszona zmiana hasła w przeglądarce; wygaśnięcie sesji."
       ],
       "browserTests": [
         "e2e/authentication.spec.ts"

@@ -5,6 +5,7 @@ import { getUserLandingPage } from "./src/lib/userLandingPage";
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isLoginPage = pathname === "/login";
+  const isPasswordLink = ["/ustaw-haslo", "/api/auth/forgot-password", "/api/auth/set-password"].includes(pathname);
   const isPublicClientCardPage = pathname.startsWith("/karta-klienta/");
   const isPublicAmlInitialFormPage = pathname.startsWith("/aml/formularz-wstepny/");
   const isPublicApiPage = pathname.startsWith("/api/public/");
@@ -42,7 +43,7 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && !isLoginPage && !isPublicClientCardPage && !isPublicAmlInitialFormPage && !isPublicApiPage) {
+  if (!user && !isLoginPage && !isPasswordLink && !isPublicClientCardPage && !isPublicAmlInitialFormPage && !isPublicApiPage) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 

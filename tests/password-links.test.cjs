@@ -10,7 +10,7 @@ function fixture(status = 'issued') {
   const messages = [], calls = [], updates = [], created = [], jobs = [];
   const profile = { id, email, aktywne:true, full_name:'A <B>', role:'owner' };
   const globals = {
-    Buffer, AbortSignal,
+    Buffer, AbortSignal, TextEncoder,
     process:{env:{NEXT_PUBLIC_SUPABASE_URL:'https://example.test', SUPABASE_SERVICE_ROLE_KEY:'fake',
       N8N_USER_TEMP_PASSWORD_WEBHOOK_URL:'https://example.test/webhook/mail'}},
     fetch:async (_, options) => { messages.push(JSON.parse(options.body)); return {ok:status!=='mail-failure'}; }
@@ -37,7 +37,8 @@ function fixture(status = 'issued') {
   function route(path) {
     return load('src/app/api/'+path+'/route.ts',{
       'next/server':{NextResponse:Response,after:job=>jobs.push(job)},
-      '@supabase/supabase-js':{createClient:()=>admin},'@/lib/passwordLinks':links
+      '@supabase/supabase-js':{createClient:()=>admin},'@/lib/passwordLinks':links,
+      '@/lib/passwordPolicy':load('src/lib/passwordPolicy.ts', {}, {TextEncoder})
     },globals);
   }
   return {messages,calls,updates,created,jobs,links,route};
@@ -87,10 +88,11 @@ test('forgot password gives identical responses for missing, throttled, failed a
 });
 
 test('new password requires valid proof and at least 12 characters before consuming the link',async()=>{
-  const token='a'.repeat(64), password='new password 1';
+  const token='a'.repeat(64), password='new-password-1';
   const f=fixture(), post=f.route('auth/set-password').POST;
   assert.equal((await post(request({token,password:'short'}))).status,400);
   assert.equal((await post(request({token:'bad',password}))).status,400);
+  assert.equal((await post(request({token,password:'spaces forbidden'}))).status,400);
   assert.equal(f.calls.length,0);
   const invalid=fixture('expired');
   assert.equal((await invalid.route('auth/set-password').POST(request({token,password}))).status,400);

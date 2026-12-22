@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, BACKEND } from './fixtures';
 
 test('anonymous access redirects to login',async({page})=>{
   await page.goto('/crm');await expect(page).toHaveURL(/\/login$/);
@@ -41,12 +41,12 @@ test('password link is scrubbed and submitted only after matching passwords', as
   });
   await page.goto('/ustaw-haslo#token=' + token);
   await expect(page).toHaveURL(/\/ustaw-haslo$/);
-  await page.getByLabel('Nowe hasło').fill('Test-only example');
+  await page.getByLabel('Nowe hasło').fill('Test-only-example');
   await page.getByLabel('Powtórz hasło').fill('different');
   await page.getByText('Zapisz hasło').click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('nie są takie same');
   expect(submissions).toBe(0);
-  await page.getByLabel('Powtórz hasło').fill('Test-only example');
+  await page.getByLabel('Powtórz hasło').fill('Test-only-example');
   await page.getByText('Zapisz hasło').click();
   await expect(page.getByText('Hasło zapisane')).toBeVisible();
   expect(submissions).toBe(1);
@@ -61,4 +61,58 @@ test('public password endpoints do not redirect to login', async ({request}) => 
     const response = await request.post('/api/auth/' + route, { data: {}, maxRedirects: 0 });
     expect([400,503]).toContain(response.status());
   }
+});
+
+test('owner must change password before the dashboard and whitespace is rejected',async({page,request,login})=>{
+  await request.post(BACKEND+'/__test/step',{data:{step:'password'}});
+  await login();
+  await expect(page).toHaveURL(/\/zmiana-hasla$/);
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/zmiana-hasla$/);
+  await page.getByPlaceholder('Nowe hasło',{exact:true}).fill('not allowed here');
+  await page.getByText('Zapisz nowe hasło').click();
+  await expect(page.getByText(/nie może zawierać spacji/)).toBeVisible();
+});
+test('MFA gate shows an enrollment QR and verifies a six-digit code before access',async({page,request,login})=>{
+  await request.post(BACKEND+'/__test/step',{data:{step:'mfa'}});
+  await page.route(BACKEND+'/auth/v1/factors',route=>route.fulfill({json:{id:'fixture',type:'totp',totp:{
+    qr_code:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"></svg>',secret:'fixture',uri:'fixture'}}}));
+  await page.route(BACKEND+'/auth/v1/factors/fixture/challenge',route=>route.fulfill({json:{id:'challenge',type:'totp'}}));
+  await page.route(BACKEND+'/auth/v1/factors/fixture/verify',async route=>{
+    expect(route.request().postDataJSON().code).toBe('012345');
+    const session=await request.post(BACKEND+'/auth/v1/token',{data:{email:'owner@example.test',password:'TestPassword123!'}});
+    await route.fulfill({json:await session.json()});
+  });
+  await page.route('**/api/auth/mfa/confirm',async route=>{
+    expect(route.request().headers()['x-crss-mfa']).toBe('confirm');
+    await request.post(BACKEND+'/__test/step',{data:{step:'ok'}});
+    await route.fulfill({json:{next:'/dashboard'}});
+  });
+  await login();
+  await expect(page).toHaveURL(/\/mfa$/);
+  await expect(page.getByAltText(/Kod QR/)).toBeVisible();
+  await page.getByLabel('Kod z Google Authenticator').fill('012345');
+  await page.getByText('Potwierdź kod').click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('server issues an HttpOnly daily cookie only on confirmed MFA and denies protected APIs beforehand',async({request})=>{
+  const session = await request.post(BACKEND+'/auth/v1/token',{data:{email:'owner@example.test',password:'TestPassword123!'}});
+  const headers={Authorization:'Bearer '+(await session.json()).access_token,'x-crss-mfa':'confirm'};
+  try {
+    await request.post(BACKEND+'/__test/step',{data:{step:'mfa'}});
+    expect((await request.post('/api/admin/users',{headers,data:{}})).status()).toBe(403);
+    const denied=await request.post('/api/auth/mfa/confirm',{headers});
+    expect(denied.status()).toBe(403);
+    expect(denied.headers()['set-cookie']).toBeUndefined();
+    await request.post(BACKEND+'/__test/step',{data:{step:'ok'}});
+    const result=await request.post('/api/auth/mfa/confirm',{headers});
+    expect(result.status()).toBe(200);
+    const cookie=result.headers()['set-cookie'];
+    expect(cookie).toMatch(/__Host-crss-day=[a-f0-9]{64}/);
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Secure');
+    expect(cookie).toMatch(/SameSite=lax/i);
+    expect((await result.json()).next).toBe('/dashboard');
+  } finally { await request.post(BACKEND+'/__test/reset'); }
 });

@@ -29,7 +29,7 @@ function userFor(role) {return {id:ids[role],aud:'authenticated',role:'authentic
 function session(role) {
   const exp=Math.floor(Date.now()/1000)+86400;
   const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-  const token=`${encode({alg:'HS256',typ:'JWT'})}.${encode({sub:ids[role],role:'authenticated',aud:'authenticated',exp,iss:`http://${host}:${port}/auth/v1`})}.test-signature`;
+  const token=`${encode({alg:'HS256',typ:'JWT'})}.${encode({sub:ids[role],session_id:ids[role],role:'authenticated',aud:'authenticated',exp,iss:`http://${host}:${port}/auth/v1`})}.test-signature`;
   return {access_token:token,token_type:'bearer',expires_in:86400,expires_at:exp,refresh_token:`test-refresh-${role}`,user:userFor(role)};
 }
 function roleFor(req) {
@@ -77,6 +77,8 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='GET'){res.writeHead(200,{'content-type':'application/pdf'});res.end(state.files.get(storagePath)||Buffer.from('%PDF-test-content'));return;}
     if(req.method==='DELETE'){for(const key of body.prefixes||[])state.files.delete(key);json(res,[]);return;}
   }
+  if(path==='/rest/v1/rpc/crss_login_step'){json(res,state.step || 'ok');return;}
+  if(path==='/__test/step'&&req.method==='POST'){state.step=body.step;json(res,{ok:true});return;}
   if(path.startsWith('/rest/v1/rpc/')){json(res,0);return;}
   if(path.startsWith('/rest/v1/')){
     const table=path.slice('/rest/v1/'.length);const rows=state.tables[table]||[];

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { passwordError } from "@/lib/passwordPolicy";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { linkDigest } from "@/lib/passwordLinks";
@@ -8,9 +10,8 @@ export async function POST(request: NextRequest) {
   if (!url || !key) return NextResponse.json({ error: "Usługa niedostępna." }, { status: 503 });
   const body = await request.json().catch(() => null);
   const password = body?.password;
-  if (typeof password !== "string" || Array.from(password).length < 12 || Buffer.byteLength(password) > 72) {
-    return NextResponse.json({ error: "Hasło musi mieć co najmniej 12 znaków i maksymalnie 72 bajty." }, { status: 400 });
-  }
+  const invalidPassword = passwordError(password);
+  if (invalidPassword) return NextResponse.json({ error: invalidPassword }, { status: 400 });
   const invalid = () => NextResponse.json({
     error: "Link jest nieprawidłowy, wykorzystany lub wygasł. Poproś o nowy link na stronie logowania.",
   }, { status: 400 });
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
   const result = await admin.auth.admin.updateUserById(userId, {
     password, email_confirm: true,
     user_metadata: { must_change_password: false },
-    app_metadata: { must_change_password: false },
+    app_metadata: { must_change_password: false, crss_password_v3: randomUUID() },
   });
   if (result.error) {
     return NextResponse.json({ error: "Nie udało się zapisać hasła. Poproś o nowy link i wybierz inne hasło." }, { status: 400 });

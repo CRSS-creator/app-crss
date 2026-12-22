@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { getUserLandingPage } from "@/lib/userLandingPage";
 
@@ -14,6 +14,13 @@ export default function LoginPage() {
   const [resetMode, setResetMode] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
   const [buttonHover, setButtonHover] = useState(false);
+
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.has("ponownie")) setNotice("Potwierdź dostęp aktualnym hasłem. Jeśli konto jest zablokowane, skontaktuj się z administratorem.");
+    if (params.has("zmieniono")) setNotice("Hasło zapisane. Zaloguj się nowym hasłem, aby skonfigurować Google Authenticator.");
+  }, []);
 
   async function handleLogin(event: React.FormEvent) {
     event.preventDefault();
@@ -109,6 +116,7 @@ export default function LoginPage() {
             : "Zaloguj się do panelu zarządczego CRSS"}
         </p>
 
+        {notice && !resetMode && <p role="status" style={successStyle}>{notice}</p>}
         {resetMode ? (
           <form onSubmit={handlePasswordReset}>
             <input

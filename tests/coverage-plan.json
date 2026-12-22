@@ -7,16 +7,18 @@
         "login",
         "zmiana-hasla",
         "ustaw-haslo",
+        "mfa",
         "/"
       ],
       "tests": [
         "tests/login-regression.test.cjs",
         "tests/password-links.test.cjs",
+        "tests/daily-mfa.test.cjs",
         "tests/authorization-regression.test.cjs",
         "tests/access-guard-ui.test.cjs"
       ],
       "manual": [
-        "Aktywacja i reset z linku, powtórne otwarcie, logowanie i wymuszona zmiana hasła w przeglądarce; wygaśnięcie sesji."
+        "Pierwsza zmiana hasła, rejestracja Google Authenticator, zmiana urządzenia i ponowne logowanie po północy. Aktywacja i reset z linku, powtórne otwarcie, logowanie i wymuszona zmiana hasła w przeglądarce; wygaśnięcie sesji."
       ],
       "browserTests": [
         "e2e/authentication.spec.ts"

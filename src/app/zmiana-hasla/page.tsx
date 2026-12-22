@@ -1,5 +1,7 @@
 "use client";
 
+import { passwordError } from "@/lib/passwordPolicy";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -22,10 +24,8 @@ export default function PasswordChangePage() {
     event.preventDefault();
     setError("");
 
-    if (Array.from(password).length < 12) {
-      setError("Nowe hasło musi mieć co najmniej 12 znaków.");
-      return;
-    }
+    const issue = passwordError(password);
+    if (issue) return setError(issue);
 
     if (password !== repeatPassword) {
       setError("Hasła nie są takie same.");
@@ -47,7 +47,12 @@ export default function PasswordChangePage() {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ password }),
-    });
+    }).catch(() => null);
+    if (!response) {
+      setSaving(false);
+      setError("Brak połączenia. Spróbuj ponownie.");
+      return;
+    }
     const result = await response.json().catch(() => null);
     setSaving(false);
 
@@ -57,7 +62,7 @@ export default function PasswordChangePage() {
     }
 
     await supabase.auth.signOut({ scope: "local" });
-    router.replace("/login");
+    router.replace("/login?zmieniono=1");
   }
 
   return (
@@ -65,19 +70,19 @@ export default function PasswordChangePage() {
       <section style={cardStyle}>
         <p style={eyebrowStyle}>Aplikacja CRSS</p>
         <h1 style={titleStyle}>Ustaw nowe hasło</h1>
-        <p style={subtitleStyle}>Ustaw własne hasło z co najmniej 12 znaków. Po zapisaniu zaloguj się ponownie.</p>
+        <p style={subtitleStyle}>Jednorazowa zmiana dla wszystkich kont CRSS. Ustaw inne hasło z co najmniej 12 znaków bez spacji. Następnie zaloguj się ponownie i przygotuj telefon z Google Authenticator.</p>
 
         <form onSubmit={savePassword} style={formStyle}>
           <input
             style={inputStyle}
-            type="password"
+            type="password" autoComplete="new-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder="Nowe hasło"
           />
           <input
             style={inputStyle}
-            type="password"
+            type="password" autoComplete="new-password"
             value={repeatPassword}
             onChange={(event) => setRepeatPassword(event.target.value)}
             placeholder="Powtórz nowe hasło"
@@ -85,6 +90,7 @@ export default function PasswordChangePage() {
           {error && <p style={errorStyle}>{error}</p>}
           <button style={buttonStyle} disabled={saving} type="submit">{saving ? "Zapisywanie..." : "Zapisz nowe hasło"}</button>
         </form>
+        <button type="button" style={{ marginTop: 16, textDecoration: "underline" }} onClick={async () => { await supabase.auth.signOut({ scope: "local" }); window.location.replace("/login"); }}>Wyloguj się</button>
       </section>
     </main>
   );

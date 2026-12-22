@@ -1,5 +1,7 @@
 "use client";
 
+import { passwordError } from "@/lib/passwordPolicy";
+
 import { useEffect, useRef, useState } from "react";
 import { colors, radius, shadow } from "@/app/design";
 import { supabase } from "@/lib/supabaseClient";
@@ -21,8 +23,8 @@ export default function SetPasswordPage() {
     if (state !== "ready") return;
     const values = new FormData(event.currentTarget);
     const password = String(values.get("password") || "");
-    if (Array.from(password).length < 12) return setError("Użyj co najmniej 12 znaków.");
-    if (new TextEncoder().encode(password).length > 72) return setError("Hasło jest za długie. Użyj maksymalnie 72 bajtów.");
+    const issue = passwordError(password);
+    if (issue) return setError(issue);
     if (password !== values.get("repeat")) return setError("Hasła nie są takie same.");
     setError("");
     setState("saving");
@@ -56,7 +58,7 @@ export default function SetPasswordPage() {
         {state === "done" && <p>Zaloguj się ponownie, używając nowego hasła.</p>}
         {(state === "ready" || state === "saving") && (
           <form onSubmit={submit} style={{ display: "grid", gap: 16 }}>
-            <p style={{ color: colors.muted }}>Użyj co najmniej 12 znaków. Wybierz hasło, którego nie używasz w innych serwisach.</p>
+            <p style={{ color: colors.muted }}>Użyj co najmniej 12 znaków bez spacji. Wybierz hasło, którego nie używasz w innych serwisach.</p>
             {["Nowe hasło", "Powtórz hasło"].map((label, index) => (
               <label key={label} style={{ fontWeight: 650 }}>{label}
                 <input type="password" autoComplete="new-password" name={index ? "repeat" : "password"} required

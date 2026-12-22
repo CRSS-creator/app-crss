@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { colors, radius } from "@/app/design";
 import { useCurrentUserRole } from "@/hooks/useCurrentUserRole";
@@ -83,7 +82,7 @@ const menu = [
 
 export default function AppLayout({ children, activePage }: AppLayoutProps) {
   const { role, userId, loading: roleLoading } = useCurrentUserRole();
-  const pathname = usePathname();
+  const [dayExpired, setDayExpired] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const knownNotificationIdsRef = useRef<Set<string>>(new Set());
   const notificationsPrimedRef = useRef(false);
@@ -163,17 +162,26 @@ export default function AppLayout({ children, activePage }: AppLayoutProps) {
   }, [loadUnreadCount, roleLoading, role]);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      const mustChangePassword = Boolean(
-        data.user?.app_metadata?.must_change_password ||
-        data.user?.user_metadata?.must_change_password
-      );
-
-      if (mustChangePassword && pathname !== "/zmiana-hasla") {
-        window.location.href = "/zmiana-hasla";
+    const clock = new Intl.DateTimeFormat("pl-PL", { timeZone: "Europe/Warsaw" });
+    let day = clock.format(new Date());
+    async function checkDay() {
+      const current = clock.format(new Date());
+      if (current === day) return;
+      setDayExpired(true);
+      // A separate tab can reverify this session without discarding unsaved edits.
+      const response = await fetch("/api/auth/mfa/status", { cache: "no-store" }).catch(() => null);
+      if (response?.ok && (await response.json().catch(() => null))?.verified) {
+        day = current;
+        setDayExpired(false);
       }
-    });
-  }, [pathname]);
+    }
+    const timer = window.setInterval(checkDay, 15000);
+    window.addEventListener("focus", checkDay);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", checkDay);
+    };
+  }, []);
 
   const visibleMenu = menu
     .map((section) => ({
@@ -189,6 +197,14 @@ export default function AppLayout({ children, activePage }: AppLayoutProps) {
 
   return (
     <main style={appStyle}>
+      {dayExpired && <div role="dialog" aria-modal="true" aria-label="Ponowna weryfikacja"
+        style={{ position: "fixed", inset: 0, zIndex: 99999, display: "grid", placeItems: "center", background: colors.background }}>
+        <div style={{ maxWidth: 430, padding: 24 }}>
+          <h2 style={{ fontSize: 24, fontWeight: 800 }}>Potwierdź dostęp na nowy dzień</h2>
+          <p style={{ margin: "16px 0" }}>Wpisz kod z Google Authenticator w nowej karcie i wróć tutaj, aby kontynuować pracę.</p>
+          <a style={{ textDecoration: "underline" }} href="/mfa" target="_blank" rel="noopener noreferrer">Otwórz weryfikację</a>
+        </div>
+      </div>}
       <aside style={sidebarStyle}>
         <div style={brandStyle}>
           <div style={logoBoxStyle}>
